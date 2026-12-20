@@ -1307,8 +1307,8 @@ private fun LibraryScreen(
     }
     if (gridView) {
         LazyVerticalGrid(
-            modifier.fillMaxSize(),
             columns = GridCells.Fixed(2),
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
