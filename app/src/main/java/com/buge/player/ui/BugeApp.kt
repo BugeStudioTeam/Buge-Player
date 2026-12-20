@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -2638,7 +2639,7 @@ private fun NowPlayingScreen(
             title = media.title,
             scale = videoScale,
             text = text,
-            onCycleScale = { videoScale = videoScale.next() },
+            onScaleChange = { videoScale = it },
             onPlayPause = onPlayPause,
             onSeek = onSeek,
             onSeekBy = onSeekBy,
@@ -2723,21 +2724,27 @@ private fun NowPlayingScreen(
                         VideoSurface(player, videoScale, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AssistChip(
-                            onClick = { videoScale = videoScale.next() },
-                            label = { Text("${text.videoScale} · ${scaleLabel(videoScale, text)}") },
-                            leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) }
-                        )
-                        FilledTonalButton(onClick = { showFullscreen = true }) {
-                            Icon(Icons.Outlined.Fullscreen, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(text.fullscreen)
+                    val scaleOptions = listOf(
+                        VideoScale.FIT to text.scaleFit,
+                        VideoScale.FILL to text.scaleFill,
+                        VideoScale.ZOOM to text.scaleZoom
+                    )
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        scaleOptions.forEachIndexed { index, (value, label) ->
+                            SegmentedButton(
+                                selected = videoScale == value,
+                                onClick = { videoScale = value },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = scaleOptions.size),
+                                icon = {},
+                                label = { Text(label) }
+                            )
                         }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    FilledTonalButton(onClick = { showFullscreen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Fullscreen, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(text.fullscreen)
                     }
                 } else if (isVideo) {
                     Surface(
@@ -2957,7 +2964,7 @@ private fun ExternalMediaPlayerDialog(
             title = media.title,
             scale = videoScale,
             text = text,
-            onCycleScale = { videoScale = videoScale.next() },
+            onScaleChange = { videoScale = it },
             onPlayPause = onPlayPause,
             onSeek = onSeek,
             onSeekBy = onSeekBy,
@@ -3058,17 +3065,27 @@ private fun ExternalMediaPlayerDialog(
                 }
                 if (isVideo && player != null) {
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AssistChip(
-                            onClick = { videoScale = videoScale.next() },
-                            label = { Text(scaleLabel(videoScale, text)) },
-                            leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) }
-                        )
-                        FilledTonalButton(onClick = { showFullscreen = true }) {
-                            Icon(Icons.Outlined.Fullscreen, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(text.fullscreen)
+                    val scaleOptions = listOf(
+                        VideoScale.FIT to text.scaleFit,
+                        VideoScale.FILL to text.scaleFill,
+                        VideoScale.ZOOM to text.scaleZoom
+                    )
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        scaleOptions.forEachIndexed { index, (value, label) ->
+                            SegmentedButton(
+                                selected = videoScale == value,
+                                onClick = { videoScale = value },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = scaleOptions.size),
+                                icon = {},
+                                label = { Text(label) }
+                            )
                         }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    FilledTonalButton(onClick = { showFullscreen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Fullscreen, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(text.fullscreen)
                     }
                 }
             }
@@ -3132,7 +3149,7 @@ private fun FullscreenVideoScreen(
     title: String,
     scale: VideoScale,
     text: AppText,
-    onCycleScale: () -> Unit,
+    onScaleChange: (VideoScale) -> Unit,
     onPlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -3267,20 +3284,22 @@ private fun FullscreenVideoScreen(
                             IconButton(onClick = { onSeekBy(-10_000); reveal() }) {
                                 Icon(Icons.Outlined.Replay10, text.back10, tint = Color.White)
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = .16f),
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onCycleScale(); reveal() }
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Outlined.Tune, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Text(scaleLabel(scale, text), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            val scaleOptions = listOf(
+                                VideoScale.FIT to text.scaleFit,
+                                VideoScale.FILL to text.scaleFill,
+                                VideoScale.ZOOM to text.scaleZoom
+                            )
+                            Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    scaleOptions.forEachIndexed { index, (value, label) ->
+                                        SegmentedButton(
+                                            selected = scale == value,
+                                            onClick = { onScaleChange(value); reveal() },
+                                            shape = SegmentedButtonDefaults.itemShape(index = index, count = scaleOptions.size),
+                                            icon = {},
+                                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    }
                                 }
                             }
                             IconButton(onClick = { onSeekBy(10_000); reveal() }) {
@@ -3327,7 +3346,7 @@ private fun WavySeekBar(
 ) {
     val latestProgress by rememberUpdatedState(progress.coerceIn(0f, 1f))
     val latestOnSeek by rememberUpdatedState(onSeekFraction)
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .height(40.dp)
             .pointerInput(Unit) {
@@ -3340,15 +3359,27 @@ private fun WavySeekBar(
                         change.consume()
                     }
                 }
-            },
-        contentAlignment = Alignment.Center
+            }
     ) {
-        LinearWavyProgressIndicator(
-            progress = { latestProgress },
-            modifier = Modifier.fillMaxWidth(),
+        val thumbSize = 18.dp
+        val thumbOffset = (maxWidth - thumbSize) * latestProgress
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LinearWavyProgressIndicator(
+                progress = { latestProgress },
+                modifier = Modifier.fillMaxWidth(),
+                color = color,
+                trackColor = trackColor
+            )
+        }
+        Surface(
+            shape = CircleShape,
             color = color,
-            trackColor = trackColor
-        )
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = thumbOffset)
+                .size(thumbSize)
+        ) {}
     }
 }
 
