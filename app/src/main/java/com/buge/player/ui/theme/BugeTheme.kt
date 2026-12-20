@@ -2,6 +2,7 @@ package com.buge.player.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -21,24 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.buge.player.R
-import com.buge.player.data.AccentMode
 import com.buge.player.data.AppTheme
 import com.buge.player.data.UserSettings
 
-private data class Seed(val primary: Color, val secondary: Color, val tertiary: Color)
-
-private val palettes = mapOf(
-    AccentMode.VIOLET to Seed(Color(0xFF5146BF), Color(0xFF5D5A72), Color(0xFF8A3B69)),
-    AccentMode.OCEAN to Seed(Color(0xFF006782), Color(0xFF4D626C), Color(0xFF526600)),
-    AccentMode.FOREST to Seed(Color(0xFF176C42), Color(0xFF4E6355), Color(0xFF38656F)),
-    AccentMode.SUNSET to Seed(Color(0xFF9C4300), Color(0xFF755946), Color(0xFF755172)),
-    AccentMode.ARTWORK to Seed(Color(0xFF8047A0), Color(0xFF6A5B6D), Color(0xFF81515C))
-)
-
-private val lightSchemeBase = lightColorScheme(
+private val LightFallback: ColorScheme = lightColorScheme(
     primary = Color(0xFF5146BF),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF5146BF).copy(alpha = .16f).compositeOver(Color(0xFFFFFFFF)),
+    primaryContainer = Color(0xFF5146BF).copy(alpha = .16f).compositeOver(Color.White),
     onPrimaryContainer = Color(0xFF20104D),
     secondary = Color(0xFF5D5A72),
     onSecondary = Color.White,
@@ -67,7 +57,7 @@ private val lightSchemeBase = lightColorScheme(
     outlineVariant = Color(0xFFC8C4CD)
 )
 
-private val darkSchemeBase = darkColorScheme(
+private val DarkFallback: ColorScheme = darkColorScheme(
     primary = Color(0xFF5146BF).copy(alpha = .72f).compositeOver(Color.White),
     onPrimary = Color(0xFF251C57),
     primaryContainer = Color(0xFF5146BF).copy(alpha = .6f).compositeOver(Color(0xFF121114)),
@@ -97,26 +87,6 @@ private val darkSchemeBase = darkColorScheme(
     surfaceContainerHighest = Color(0xFF353337),
     outline = Color(0xFF948F99),
     outlineVariant = Color(0xFF49454F)
-)
-
-private fun lightScheme(seed: Seed): ColorScheme = lightSchemeBase.copy(
-    primary = seed.primary,
-    primaryContainer = seed.primary.copy(alpha = .16f).compositeOver(Color.White),
-    onPrimaryContainer = Color(0xFF20104D),
-    secondary = seed.secondary,
-    secondaryContainer = seed.secondary.copy(alpha = .14f).compositeOver(Color.White),
-    tertiary = seed.tertiary,
-    tertiaryContainer = seed.tertiary.copy(alpha = .15f).compositeOver(Color.White)
-)
-
-private fun darkScheme(seed: Seed): ColorScheme = darkSchemeBase.copy(
-    primary = seed.primary.copy(alpha = .72f).compositeOver(Color.White),
-    onPrimary = Color(0xFF251C57),
-    primaryContainer = seed.primary.copy(alpha = .6f).compositeOver(Color(0xFF121114)),
-    secondary = seed.secondary.copy(alpha = .70f).compositeOver(Color.White),
-    secondaryContainer = Color(0xFF3A4840),
-    tertiary = seed.tertiary.copy(alpha = .72f).compositeOver(Color.White),
-    tertiaryContainer = Color(0xFF66364E)
 )
 
 private val GoogleSansFlex = FontFamily(
@@ -151,15 +121,15 @@ private val BugeTypography = Typography(
 )
 
 private val BugeShapes = Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
-fun BugeTheme(settings: UserSettings, artworkSeed: Int?, content: @Composable () -> Unit) {
+fun BugeTheme(settings: UserSettings, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (settings.theme) {
         AppTheme.SYSTEM -> systemDark
@@ -167,18 +137,10 @@ fun BugeTheme(settings: UserSettings, artworkSeed: Int?, content: @Composable ()
         AppTheme.DARK -> true
     }
     val context = LocalContext.current
-    val useDynamic = settings.accent == AccentMode.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val fallbackSeed = palettes.getValue(AccentMode.VIOLET)
-    val seed = when (settings.accent) {
-        AccentMode.SYSTEM -> fallbackSeed
-        AccentMode.ARTWORK -> artworkSeed?.let { Seed(Color(it), Color(it), Color(it)) } ?: palettes.getValue(AccentMode.ARTWORK)
-        else -> palettes[settings.accent] ?: fallbackSeed
-    }
-    val baseScheme = when {
-        useDynamic && dark -> dynamicDarkColorScheme(context)
-        useDynamic -> dynamicLightColorScheme(context)
-        dark -> darkScheme(seed)
-        else -> lightScheme(seed)
+    val baseScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (dark) DarkFallback else LightFallback
     }
     val colorScheme = if (dark && settings.pureBlack) {
         baseScheme.copy(

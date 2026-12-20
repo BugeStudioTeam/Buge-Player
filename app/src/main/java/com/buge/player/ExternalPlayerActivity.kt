@@ -69,7 +69,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -117,7 +116,7 @@ class ExternalPlayerActivity : ComponentActivity() {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
-            BugeTheme(settings = state.settings, artworkSeed = state.artworkSeed) {
+            BugeTheme(settings = state.settings) {
                 externalMedia?.let { media ->
                     ExternalPlayerWindow(
                         media = media,
@@ -210,25 +209,15 @@ private fun ExternalPlayerWindow(
         ) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = ComposeColor.Transparent) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Box(
-                            Modifier
-                                .size(42.dp)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.tertiary
-                                        )
-                                    ),
-                                    RoundedCornerShape(14.dp)
-                                ),
+                            Modifier.size(42.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Outlined.GraphicEq,
                                 null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.fillMaxSize(.58f)
                             )
                         }

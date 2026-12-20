@@ -23,6 +23,16 @@ class PlaybackService : MediaSessionService() {
             setHandleAudioBecomingNoisy(true)
             repeatMode = Player.REPEAT_MODE_OFF
         }
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                AudioEffects.attach(player.audioSessionId)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                AudioEffects.attach(player.audioSessionId)
+            }
+        })
+        AudioEffects.attach(player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
@@ -39,6 +49,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        AudioEffects.release()
         super.onDestroy()
     }
 }

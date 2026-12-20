@@ -122,13 +122,51 @@ class AppText(locale: AppLanguage) {
         val shuffle: String = "Shuffle",
         val repeat: String = "Repeat",
         val previous: String = "Previous",
-        val next: String = "Next"
+        val next: String = "Next",
+        val searchOnline: String = "Online search",
+        val searchOnlineHint: String = "Search songs, artists and albums",
+        val suggestions: String = "Suggestions",
+        val searchingOnline: String = "Searching online…",
+        val onlineEmpty: String = "No online results",
+        val onlineError: String = "Online search failed",
+        val download: String = "Download",
+        val downloading: String = "Downloading",
+        val downloaded: String = "Saved offline",
+        val offline: String = "Offline",
+        val removeOffline: String = "Remove download",
+        val offlineEmpty: String = "No offline downloads",
+        val lyrics: String = "Lyrics",
+        val lyricsLoading: String = "Loading lyrics…",
+        val lyricsEmpty: String = "No lyrics found",
+        val radio: String = "Radio",
+        val radioStations: String = "Radio stations",
+        val playlists: String = "Playlists",
+        val newPlaylist: String = "New playlist",
+        val playlistName: String = "Playlist name",
+        val addToPlaylist: String = "Add to playlist",
+        val noPlaylists: String = "No playlists yet",
+        val importPlaylist: String = "Import playlist from URL",
+        val playlistUrlHint: String = "M3U / M3U8 playlist URL",
+        val importAction: String = "Import",
+        val equalizer: String = "Equalizer",
+        val equalizerUnavailable: String = "Equalizer is not available on this device",
+        val listeningRecap: String = "Listening recap",
+        val totalListening: String = "Time listened",
+        val tracksPlayed: String = "Tracks played",
+        val exportData: String = "Export data",
+        val exportDataSummary: String = "Save favorites, recents, queue, playlists and settings to a file",
+        val importData: String = "Import data",
+        val importDataSummary: String = "Restore data from an exported file",
+        val checkUpdates: String = "Check for updates",
+        val checkUpdatesSummary: String = "Open the latest release page"
     )
 
     private val en = Copy()
 
     private val copy = when (locale) {
         AppLanguage.ENGLISH -> en
+        AppLanguage.ITALIAN, AppLanguage.UKRAINIAN, AppLanguage.POLISH, AppLanguage.TURKISH,
+        AppLanguage.HINDI, AppLanguage.INDONESIAN, AppLanguage.VIETNAMESE, AppLanguage.THAI, AppLanguage.DUTCH -> en
         AppLanguage.FRENCH -> en.copy(
             home = "Accueil", library = "Bibliothèque", settings = "Paramètres", nowPlaying = "En cours",
             addStream = "Ajouter un média réseau", streamHint = "URL HTTP, HTTPS ou HLS (.m3u8)",
@@ -469,6 +507,44 @@ class AppText(locale: AppLanguage) {
     val repeat get() = copy.repeat
     val previous get() = copy.previous
     val next get() = copy.next
+
+
+    val searchOnline get() = copy.searchOnline
+    val searchOnlineHint get() = copy.searchOnlineHint
+    val suggestions get() = copy.suggestions
+    val searchingOnline get() = copy.searchingOnline
+    val onlineEmpty get() = copy.onlineEmpty
+    val onlineError get() = copy.onlineError
+    val download get() = copy.download
+    val downloading get() = copy.downloading
+    val downloaded get() = copy.downloaded
+    val offline get() = copy.offline
+    val removeOffline get() = copy.removeOffline
+    val offlineEmpty get() = copy.offlineEmpty
+    val lyrics get() = copy.lyrics
+    val lyricsLoading get() = copy.lyricsLoading
+    val lyricsEmpty get() = copy.lyricsEmpty
+    val radio get() = copy.radio
+    val radioStations get() = copy.radioStations
+    val playlists get() = copy.playlists
+    val newPlaylist get() = copy.newPlaylist
+    val playlistName get() = copy.playlistName
+    val addToPlaylist get() = copy.addToPlaylist
+    val noPlaylists get() = copy.noPlaylists
+    val importPlaylist get() = copy.importPlaylist
+    val playlistUrlHint get() = copy.playlistUrlHint
+    val importAction get() = copy.importAction
+    val equalizer get() = copy.equalizer
+    val equalizerUnavailable get() = copy.equalizerUnavailable
+    val listeningRecap get() = copy.listeningRecap
+    val totalListening get() = copy.totalListening
+    val tracksPlayed get() = copy.tracksPlayed
+    val exportData get() = copy.exportData
+    val exportDataSummary get() = copy.exportDataSummary
+    val importData get() = copy.importData
+    val importDataSummary get() = copy.importDataSummary
+    val checkUpdates get() = copy.checkUpdates
+    val checkUpdatesSummary get() = copy.checkUpdatesSummary
 
     fun resumeSummary(count: Int): String = copy.resumeSessionSummary.replace("%d", count.toString())
     fun sleepTimerLabel(minutes: Int?): String = if (minutes == null) copy.sleepTimerOff else copy.sleepTimerMinutes.replace("%d", minutes.toString())

@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 
 package com.buge.player.ui
 
@@ -69,7 +69,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Forward10
@@ -88,6 +91,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.RepeatOne
 import androidx.compose.material.icons.outlined.Replay10
@@ -117,6 +121,8 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -133,6 +139,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -143,8 +150,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -158,12 +172,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -182,12 +196,15 @@ import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.buge.player.BuildConfig
-import com.buge.player.data.AccentMode
 import com.buge.player.data.AppLanguage
 import com.buge.player.data.AppTheme
 import com.buge.player.data.BugeMedia
 import com.buge.player.data.MediaKind
+import com.buge.player.data.ListeningStats
+import com.buge.player.data.EqualizerState
+import com.buge.player.data.Playlist
 import com.buge.player.data.PlayerSnapshot
+import com.buge.player.data.RadioStations
 import com.buge.player.data.UserSettings
 import com.buge.player.data.VideoScale
 import com.buge.player.ui.theme.BugeMotion
@@ -199,15 +216,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 
-enum class Destination { HOME, LIBRARY, SETTINGS }
+enum class Destination { HOME, LIBRARY, SEARCH, RADIO, SETTINGS }
 
 private enum class SortMode { TITLE, ARTIST, DURATION, ADDED }
 
-private enum class AppearanceDialog { THEME, COLOR, LANGUAGE }
+private enum class LibraryFilter { ALL, AUDIO, VIDEO, OFFLINE }
+
+private enum class AppearanceDialog { THEME, LANGUAGE }
 
 private val Destinations = listOf(
     Triple(Destination.HOME, Icons.Outlined.Home, "home"),
     Triple(Destination.LIBRARY, Icons.Outlined.LibraryMusic, "library"),
+    Triple(Destination.SEARCH, Icons.Outlined.Search, "search"),
+    Triple(Destination.RADIO, Icons.Outlined.Radio, "radio"),
     Triple(Destination.SETTINGS, Icons.Outlined.Settings, "settings")
 )
 
@@ -238,13 +259,31 @@ fun BugeApp(
     onSaveSettings: (UserSettings) -> Unit,
     onCompleteOnboarding: () -> Unit,
     onScanLibrary: () -> Unit,
-    onDismissExternalPlayer: () -> Unit
+    onDismissExternalPlayer: () -> Unit,
+    onSearchOnline: (String) -> Unit,
+    onClearOnlineSearch: () -> Unit,
+    onLoadLyrics: (BugeMedia) -> Unit,
+    onClearLyrics: () -> Unit,
+    onDownload: (BugeMedia) -> Unit,
+    onRemoveOffline: (BugeMedia) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onAddMediaToPlaylist: (String, BugeMedia) -> Unit,
+    onRemovePlaylist: (Playlist) -> Unit,
+    onImportPlaylist: (String, String) -> Unit,
+    onSetEqualizerPreset: (Int) -> Unit,
+    onSetEqualizerBand: (Int, Int) -> Unit,
+    onExportData: () -> Unit,
+    onImportData: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onConsumeMessage: () -> Unit
 ) {
     val text = remember(state.settings.language) { AppText(state.settings.language) }
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var showNetworkDialog by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showImportPlaylist by rememberSaveable { mutableStateOf(false) }
+    var playlistTarget by remember { mutableStateOf<BugeMedia?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var welcomeExiting by rememberSaveable { mutableStateOf(false) }
     val playAndShow: (BugeMedia, List<BugeMedia>) -> Unit = { media, queue ->
@@ -281,12 +320,18 @@ fun BugeApp(
     LaunchedEffect(state.player.error) {
         state.player.error?.let { snackbar.showSnackbar(it) }
     }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            onConsumeMessage()
+        }
+    }
 
     val recommendationPool = remember(state.favorites, state.recent, state.library, state.queue) {
         (state.favorites + state.recent + state.library + state.queue).distinctBy { it.uri }
     }
 
-    BugeTheme(settings = state.settings, artworkSeed = state.artworkSeed) {
+    BugeTheme(settings = state.settings) {
         if (showPlayer && state.player.current != null) {
             NowPlayingScreen(
                 snapshot = state.player,
@@ -311,7 +356,12 @@ fun BugeApp(
                 onQueue = { showQueue = true },
                 onPlayRecommendation = onPlay,
                 onSleepTimer = onSleepTimer,
-                onVolume = onVolume
+                onVolume = onVolume,
+                lyrics = state.lyrics,
+                lyricsLoading = state.lyricsLoading,
+                lyricsNotFound = state.lyricsNotFound,
+                onLoadLyrics = { state.player.current?.let(onLoadLyrics) },
+                onClearLyrics = onClearLyrics
             )
         } else {
             AppShell(
@@ -334,7 +384,20 @@ fun BugeApp(
                 onSaveSettings = onSaveSettings,
                 onClearQueue = onClearQueue,
                 onClearRecent = onClearRecent,
-                onSleepTimer = onSleepTimer
+                onSleepTimer = onSleepTimer,
+                onSearchOnline = onSearchOnline,
+                onClearOnlineSearch = onClearOnlineSearch,
+                onDownload = onDownload,
+                onRemoveOffline = onRemoveOffline,
+                onCreatePlaylist = onCreatePlaylist,
+                onAddToPlaylist = { media -> playlistTarget = media },
+                onRemovePlaylist = onRemovePlaylist,
+                onImportPlaylistRequest = { showImportPlaylist = true },
+                onSetEqualizerPreset = onSetEqualizerPreset,
+                onSetEqualizerBand = onSetEqualizerBand,
+                onExportData = onExportData,
+                onImportData = onImportData,
+                onCheckForUpdates = onCheckForUpdates
             )
         }
 
@@ -355,6 +418,27 @@ fun BugeApp(
                 onRemove = onRemoveFromQueue,
                 onMove = onMoveInQueue,
                 onDismiss = { showQueue = false }
+            )
+        }
+        if (showImportPlaylist) {
+            ImportPlaylistDialog(
+                text = text,
+                onDismiss = { showImportPlaylist = false },
+                onImport = { url, name ->
+                    onImportPlaylist(url, name)
+                    showImportPlaylist = false
+                }
+            )
+        }
+        playlistTarget?.let { media ->
+            AddToPlaylistDialog(
+                text = text,
+                playlists = state.playlists,
+                onDismiss = { playlistTarget = null },
+                onSelect = { playlist ->
+                    onAddMediaToPlaylist(playlist.id, media)
+                    playlistTarget = null
+                }
             )
         }
         state.externalOpenMedia?.let { externalMedia ->
@@ -393,7 +477,20 @@ private fun AppShell(
     onSaveSettings: (UserSettings) -> Unit,
     onClearQueue: () -> Unit,
     onClearRecent: () -> Unit,
-    onSleepTimer: (Int?) -> Unit
+    onSleepTimer: (Int?) -> Unit,
+    onSearchOnline: (String) -> Unit,
+    onClearOnlineSearch: () -> Unit,
+    onDownload: (BugeMedia) -> Unit,
+    onRemoveOffline: (BugeMedia) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit,
+    onRemovePlaylist: (Playlist) -> Unit,
+    onImportPlaylistRequest: () -> Unit,
+    onSetEqualizerPreset: (Int) -> Unit,
+    onSetEqualizerBand: (Int, Int) -> Unit,
+    onExportData: () -> Unit,
+    onImportData: () -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     val current = state.player.current
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
@@ -406,12 +503,7 @@ private fun AppShell(
                 BugeNavigationRail(
                     destination = destination,
                     text = text,
-                    onSelect = onDestination,
-                    header = {
-                        if (destination != Destination.SETTINGS) {
-                            BugeAddFab(text = text, onAddStream = onAddStream, onScanLibrary = onScanLibrary)
-                        }
-                    }
+                    onSelect = onDestination
                 )
             }
             Scaffold(
@@ -453,8 +545,13 @@ private fun AppShell(
                     }
                 },
                 floatingActionButton = {
-                    if (!wide && destination != Destination.SETTINGS) {
-                        BugeAddFab(text = text, onAddStream = onAddStream, onScanLibrary = onScanLibrary)
+                    if (destination != Destination.SETTINGS) {
+                        BugeAddFab(
+                            text = text,
+                            onAddStream = onAddStream,
+                            onScanLibrary = onScanLibrary,
+                            onImportPlaylist = onImportPlaylistRequest
+                        )
                     }
                 },
                 snackbarHost = { SnackbarHost(snackbar) }
@@ -479,7 +576,19 @@ private fun AppShell(
                                 onResumeSession = onResumeSession,
                                 onSaveSettings = onSaveSettings,
                                 onSleepTimer = onSleepTimer,
-                                onClearRecent = onClearRecent
+                                onClearRecent = onClearRecent,
+                                onSearchOnline = onSearchOnline,
+                                onClearOnlineSearch = onClearOnlineSearch,
+                                onDownload = onDownload,
+                                onRemoveOffline = onRemoveOffline,
+                                onCreatePlaylist = onCreatePlaylist,
+                                onAddToPlaylist = onAddToPlaylist,
+                                onRemovePlaylist = onRemovePlaylist,
+                                onSetEqualizerPreset = onSetEqualizerPreset,
+                                onSetEqualizerBand = onSetEqualizerBand,
+                                onExportData = onExportData,
+                                onImportData = onImportData,
+                                onCheckForUpdates = onCheckForUpdates
                             )
                         }
                         AnimatedVisibility(visible = current != null) {
@@ -513,7 +622,19 @@ private fun AppShell(
                         onResumeSession = onResumeSession,
                         onSaveSettings = onSaveSettings,
                         onSleepTimer = onSleepTimer,
-                        onClearRecent = onClearRecent
+                        onClearRecent = onClearRecent,
+                        onSearchOnline = onSearchOnline,
+                        onClearOnlineSearch = onClearOnlineSearch,
+                        onDownload = onDownload,
+                        onRemoveOffline = onRemoveOffline,
+                        onCreatePlaylist = onCreatePlaylist,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onRemovePlaylist = onRemovePlaylist,
+                        onSetEqualizerPreset = onSetEqualizerPreset,
+                        onSetEqualizerBand = onSetEqualizerBand,
+                        onExportData = onExportData,
+                        onImportData = onImportData,
+                        onCheckForUpdates = onCheckForUpdates
                     )
                 }
             }
@@ -534,7 +655,17 @@ private fun AppShell(
 private fun destinationTitle(destination: Destination, text: AppText): String = when (destination) {
     Destination.HOME -> "Buge Player"
     Destination.LIBRARY -> text.library
+    Destination.SEARCH -> text.searchOnline
+    Destination.RADIO -> text.radio
     Destination.SETTINGS -> text.settings
+}
+
+private fun destinationLabel(key: String, text: AppText): String = when (key) {
+    "library" -> text.library
+    "search" -> text.searchOnline
+    "radio" -> text.radio
+    "settings" -> text.settings
+    else -> text.home
 }
 
 @Composable
@@ -579,26 +710,62 @@ private fun BugeTopBar(
 }
 
 @Composable
-private fun BugeAddFab(text: AppText, onAddStream: () -> Unit, onScanLibrary: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        LargeFloatingActionButton(
-            onClick = { expanded = true },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+private fun BugeAddFab(
+    text: AppText,
+    onAddStream: () -> Unit,
+    onScanLibrary: () -> Unit,
+    onImportPlaylist: () -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(expanded) { expanded = false }
+    Box(contentAlignment = Alignment.BottomEnd) {
+        FloatingActionButtonMenu(
+            modifier = Modifier.align(Alignment.BottomEnd),
+            expanded = expanded,
+            button = {
+                val positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                    positioning = if (expanded) TooltipAnchorPosition.Start else TooltipAnchorPosition.Above
+                )
+                TooltipBox(
+                    positionProvider = positionProvider,
+                    tooltip = {
+                        PlainTooltip {
+                            Text(if (expanded) text.close else text.addMedia)
+                        }
+                    },
+                    state = rememberTooltipState()
+                ) {
+                    ToggleFloatingActionButton(
+                        modifier = Modifier.animateFloatingActionButton(visible = true, alignment = Alignment.BottomEnd),
+                        checked = expanded,
+                        onCheckedChange = { expanded = it }
+                    ) {
+                        val imageVector = if (checkedProgress > 0.5f) Icons.Filled.Close else Icons.Filled.Add
+                        Icon(
+                            painter = rememberVectorPainter(imageVector),
+                            contentDescription = text.addMedia,
+                            modifier = with(ToggleFloatingActionButtonDefaults) {
+                                Modifier.animateIcon({ checkedProgress })
+                            }
+                        )
+                    }
+                }
+            }
         ) {
-            Icon(Icons.Outlined.Add, text.addMedia)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(text.addStream) },
-                leadingIcon = { Icon(Icons.Outlined.AddLink, null) },
-                onClick = { expanded = false; onAddStream() }
+            FloatingActionButtonMenuItem(
+                onClick = { expanded = false; onAddStream() },
+                icon = { Icon(Icons.Outlined.AddLink, null) },
+                text = { Text(text.addStream) }
             )
-            DropdownMenuItem(
-                text = { Text(text.scanDevice) },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                onClick = { expanded = false; onScanLibrary() }
+            FloatingActionButtonMenuItem(
+                onClick = { expanded = false; onScanLibrary() },
+                icon = { Icon(Icons.Outlined.Search, null) },
+                text = { Text(text.scanDevice) }
+            )
+            FloatingActionButtonMenuItem(
+                onClick = { expanded = false; onImportPlaylist() },
+                icon = { Icon(Icons.Outlined.PlaylistPlay, null) },
+                text = { Text(text.importPlaylist) }
             )
         }
     }
@@ -635,13 +802,11 @@ private fun BugeNavigationBar(
 private fun BugeNavigationRail(
     destination: Destination,
     text: AppText,
-    onSelect: (Destination) -> Unit,
-    header: @Composable () -> Unit = {}
+    onSelect: (Destination) -> Unit
 ) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxHeight(),
-        header = { header() }
+        modifier = Modifier.fillMaxHeight()
     ) {
         Destinations.forEach { (item, icon, key) ->
             val label = destinationLabel(key, text)
@@ -664,12 +829,6 @@ private fun BugeNavigationRail(
     }
 }
 
-private fun destinationLabel(key: String, text: AppText): String = when (key) {
-    "library" -> text.library
-    "settings" -> text.settings
-    else -> text.home
-}
-
 @Composable
 private fun DestinationHost(
     modifier: Modifier,
@@ -688,7 +847,19 @@ private fun DestinationHost(
     onResumeSession: () -> Unit,
     onSaveSettings: (UserSettings) -> Unit,
     onSleepTimer: (Int?) -> Unit,
-    onClearRecent: () -> Unit
+    onClearRecent: () -> Unit,
+    onSearchOnline: (String) -> Unit,
+    onClearOnlineSearch: () -> Unit,
+    onDownload: (BugeMedia) -> Unit,
+    onRemoveOffline: (BugeMedia) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit,
+    onRemovePlaylist: (Playlist) -> Unit,
+    onSetEqualizerPreset: (Int) -> Unit,
+    onSetEqualizerBand: (Int, Int) -> Unit,
+    onExportData: () -> Unit,
+    onImportData: () -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     AnimatedContent(
         targetState = destination,
@@ -710,12 +881,14 @@ private fun DestinationHost(
                 modifier = modifier,
                 state = state,
                 text = text,
+                stats = state.stats,
                 onPlay = onPlay,
                 onFavorite = onFavorite,
                 onAddQueue = onAddQueue,
                 onPlayNext = onPlayNext,
                 onRemoveRecent = onRemoveRecent,
-                onResumeSession = onResumeSession
+                onResumeSession = onResumeSession,
+                onAddToPlaylist = onAddToPlaylist
             )
             Destination.LIBRARY -> LibraryScreen(
                 modifier = modifier,
@@ -726,18 +899,52 @@ private fun DestinationHost(
                 onPlay = onPlay,
                 onFavorite = onFavorite,
                 onAddQueue = onAddQueue,
-                onPlayNext = onPlayNext
+                onPlayNext = onPlayNext,
+                onDownload = onDownload,
+                onRemoveOffline = onRemoveOffline,
+                onCreatePlaylist = onCreatePlaylist,
+                onAddToPlaylist = onAddToPlaylist,
+                onRemovePlaylist = onRemovePlaylist
+            )
+            Destination.SEARCH -> SearchScreen(
+                modifier = modifier,
+                state = state,
+                text = text,
+                onSearchOnline = onSearchOnline,
+                onClearOnlineSearch = onClearOnlineSearch,
+                onPlay = onPlay,
+                onFavorite = onFavorite,
+                onAddQueue = onAddQueue,
+                onPlayNext = onPlayNext,
+                onDownload = onDownload,
+                onAddToPlaylist = onAddToPlaylist
+            )
+            Destination.RADIO -> RadioScreen(
+                modifier = modifier,
+                state = state,
+                text = text,
+                onPlay = onPlay,
+                onFavorite = onFavorite,
+                onAddQueue = onAddQueue,
+                onPlayNext = onPlayNext,
+                onAddToPlaylist = onAddToPlaylist
             )
             Destination.SETTINGS -> SettingsScreen(
                 modifier = modifier,
                 settings = state.settings,
+                equalizer = state.equalizer,
                 sleepTimerMinutes = state.sleepTimerMinutes,
                 sleepTimerRemainingMs = state.sleepTimerRemainingMs,
                 recentCount = state.recent.size,
                 text = text,
                 onSave = onSaveSettings,
                 onSleepTimer = onSleepTimer,
-                onClearRecent = onClearRecent
+                onClearRecent = onClearRecent,
+                onSetEqualizerPreset = onSetEqualizerPreset,
+                onSetEqualizerBand = onSetEqualizerBand,
+                onExportData = onExportData,
+                onImportData = onImportData,
+                onCheckForUpdates = onCheckForUpdates
             )
         }
     }
@@ -745,19 +952,12 @@ private fun DestinationHost(
 
 @Composable
 private fun BrandMark(modifier: Modifier = Modifier) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = Color.Transparent) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.linearGradient(listOf(primary, tertiary)), MaterialTheme.shapes.large),
-            contentAlignment = Alignment.Center
-        ) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
                 Icons.Outlined.GraphicEq,
                 null,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.fillMaxSize(.58f)
             )
         }
@@ -766,51 +966,21 @@ private fun BrandMark(modifier: Modifier = Modifier) {
 
 @Composable
 private fun WelcomeAfterglow() {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(44.dp)) {
-                val radius = size.minDimension / 3.2f
-                drawCircle(primary.copy(alpha = .18f), radius = radius)
-                drawCircle(
-                    secondary.copy(alpha = .15f),
-                    radius = radius * .56f,
-                    center = Offset(size.width * .68f, size.height * .36f)
-                )
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(112.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp))
+                }
             }
-            Icon(Icons.Outlined.GraphicEq, null, tint = primary, modifier = Modifier.size(72.dp))
         }
     }
 }
 
 @Composable
 private fun WelcomeScreen(text: AppText, onBegin: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
-    val secondary = MaterialTheme.colorScheme.secondary
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize()) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(primary.copy(alpha = .18f), Color.Transparent),
-                        center = Offset(size.width * .15f, size.height * .18f),
-                        radius = size.maxDimension * .62f
-                    ),
-                    radius = size.maxDimension * .62f,
-                    center = Offset(size.width * .15f, size.height * .18f)
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(tertiaryContainer.copy(alpha = .45f), Color.Transparent),
-                        center = Offset(size.width * .9f, size.height * .82f),
-                        radius = size.maxDimension * .5f
-                    ),
-                    radius = size.maxDimension * .5f,
-                    center = Offset(size.width * .9f, size.height * .82f)
-                )
-            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -837,34 +1007,13 @@ private fun WelcomeScreen(text: AppText, onBegin: () -> Unit) {
                             .fillMaxWidth()
                             .aspectRatio(1.15f)
                             .clip(MaterialTheme.shapes.extraLarge)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        MaterialTheme.colorScheme.tertiaryContainer
-                                    )
-                                )
-                            )
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
                     ) {
-                        Canvas(Modifier.fillMaxSize().padding(30.dp)) {
-                            val radius = size.minDimension / 2.7f
-                            drawCircle(primary, radius = radius, center = center)
-                            drawCircle(
-                                tertiaryContainer,
-                                radius = radius * .63f,
-                                center = Offset(size.width * .31f, size.height * .35f)
-                            )
-                            drawCircle(
-                                secondary,
-                                radius = radius * .32f,
-                                center = Offset(size.width * .74f, size.height * .68f)
-                            )
-                        }
                         Icon(
                             Icons.Outlined.PlayArrow,
                             null,
                             modifier = Modifier.align(Alignment.Center).size(76.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
                     Spacer(Modifier.height(26.dp))
@@ -912,12 +1061,14 @@ private fun HomeScreen(
     modifier: Modifier,
     state: BugeUiState,
     text: AppText,
+    stats: ListeningStats,
     onPlay: (BugeMedia, List<BugeMedia>) -> Unit,
     onFavorite: (BugeMedia) -> Unit,
     onAddQueue: (BugeMedia) -> Unit,
     onPlayNext: (BugeMedia) -> Unit,
     onRemoveRecent: (BugeMedia) -> Unit,
-    onResumeSession: () -> Unit
+    onResumeSession: () -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit
 ) {
     val picks = remember(state.favorites, state.recent, state.library) {
         (state.favorites + state.recent + state.library)
@@ -940,6 +1091,7 @@ private fun HomeScreen(
                 queueCount = state.queue.size
             )
         }
+        item { ListeningRecapCard(text = text, stats = stats) }
         if (state.player.current == null && state.queue.isNotEmpty()) {
             item {
                 ResumeSessionCard(text = text, count = state.queue.size, onResume = onResumeSession)
@@ -968,7 +1120,8 @@ private fun HomeScreen(
                     onPlay = { onPlay(media, state.favorites) },
                     onFavorite = { onFavorite(media) },
                     onAddQueue = { onAddQueue(media) },
-                    onPlayNext = { onPlayNext(media) }
+                    onPlayNext = { onPlayNext(media) },
+                    onAddToPlaylist = { onAddToPlaylist(media) }
                 )
             }
         }
@@ -986,9 +1139,48 @@ private fun HomeScreen(
                     onFavorite = { onFavorite(media) },
                     onAddQueue = { onAddQueue(media) },
                     onPlayNext = { onPlayNext(media) },
-                    onRemoveRecent = { onRemoveRecent(media) }
+                    onRemoveRecent = { onRemoveRecent(media) },
+                    onAddToPlaylist = { onAddToPlaylist(media) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ListeningRecapCard(text: AppText, stats: ListeningStats) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Icon(
+                        Icons.Outlined.GraphicEq,
+                        null,
+                        modifier = Modifier.padding(9.dp).size(20.dp),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(text.listeningRecap, style = MaterialTheme.typography.titleMedium)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RecapStat(text.totalListening, formatTime(stats.totalMs), Modifier.weight(1f))
+                RecapStat(text.tracksPlayed, stats.tracksPlayed.toString(), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecapStat(label: String, value: String, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1039,26 +1231,12 @@ private fun HeroCard(
     libraryCount: Int,
     queueCount: Int
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
     Card(
         modifier = Modifier.fillMaxWidth().heightIn(min = 230.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         shape = MaterialTheme.shapes.extraLarge
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    primary.copy(alpha = .16f),
-                    radius = size.minDimension * .62f,
-                    center = Offset(size.width * .94f, size.height * .12f)
-                )
-                drawCircle(
-                    tertiary.copy(alpha = .14f),
-                    radius = size.minDimension * .44f,
-                    center = Offset(size.width * .82f, size.height * .78f)
-                )
-            }
             Column(Modifier.padding(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1206,14 +1384,7 @@ private fun RandomMediaCard(media: BugeMedia, active: Boolean, modifier: Modifie
                 )
             } else {
                 Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.tertiaryContainer
-                            )
-                        )
-                    ),
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1271,19 +1442,27 @@ private fun LibraryScreen(
     onPlay: (BugeMedia, List<BugeMedia>) -> Unit,
     onFavorite: (BugeMedia) -> Unit,
     onAddQueue: (BugeMedia) -> Unit,
-    onPlayNext: (BugeMedia) -> Unit
+    onPlayNext: (BugeMedia) -> Unit,
+    onDownload: (BugeMedia) -> Unit,
+    onRemoveOffline: (BugeMedia) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit,
+    onRemovePlaylist: (Playlist) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(MediaKind.AUTO) }
-    val filtered = remember(state.library, query, filter, sortMode) {
-        val base = state.library.filter { media ->
+    var filter by rememberSaveable { mutableStateOf(LibraryFilter.ALL) }
+    var showCreatePlaylist by rememberSaveable { mutableStateOf(false) }
+    var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    val source = if (filter == LibraryFilter.OFFLINE) state.offline else state.library
+    val filtered = remember(source, query, filter, sortMode) {
+        val base = source.filter { media ->
             val matchesQuery = query.isBlank() ||
                 media.title.contains(query, ignoreCase = true) ||
                 media.artist.contains(query, ignoreCase = true)
             val matchesFilter = when (filter) {
-                MediaKind.AUTO -> true
-                MediaKind.AUDIO -> !isVideoMedia(media)
-                MediaKind.VIDEO -> isVideoMedia(media)
+                LibraryFilter.ALL, LibraryFilter.OFFLINE -> true
+                LibraryFilter.AUDIO -> !isVideoMedia(media)
+                LibraryFilter.VIDEO -> isVideoMedia(media)
             }
             matchesQuery && matchesFilter
         }
@@ -1301,8 +1480,11 @@ private fun LibraryScreen(
             onQuery = { query = it },
             filter = filter,
             onFilter = { filter = it },
-            total = state.library.size,
-            scanning = state.isScanning
+            total = source.size,
+            scanning = state.isScanning,
+            playlists = state.playlists,
+            onOpenPlaylist = { selectedPlaylistId = it.id },
+            onCreatePlaylist = { showCreatePlaylist = true }
         )
     }
     if (gridView) {
@@ -1313,12 +1495,10 @@ private fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                header()
-            }
+            item(span = { GridItemSpan(maxLineSpan) }) { header() }
             if (filtered.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    LibraryEmptyState(text = text, libraryEmpty = state.library.isEmpty())
+                    LibraryEmptyState(text = text, libraryEmpty = source.isEmpty(), offline = filter == LibraryFilter.OFFLINE)
                 }
             } else {
                 gridItems(filtered, key = { it.id }) { media ->
@@ -1330,7 +1510,10 @@ private fun LibraryScreen(
                         onPlay = { onPlay(media, filtered) },
                         onFavorite = { onFavorite(media) },
                         onAddQueue = { onAddQueue(media) },
-                        onPlayNext = { onPlayNext(media) }
+                        onPlayNext = { onPlayNext(media) },
+                        onDownload = if (filter != LibraryFilter.OFFLINE) { { onDownload(media) } } else null,
+                        onRemoveOffline = if (filter == LibraryFilter.OFFLINE) { { onRemoveOffline(media) } } else null,
+                        onAddToPlaylist = { onAddToPlaylist(media) }
                     )
                 }
             }
@@ -1343,7 +1526,7 @@ private fun LibraryScreen(
         ) {
             item { header() }
             if (filtered.isEmpty()) {
-                item { LibraryEmptyState(text = text, libraryEmpty = state.library.isEmpty()) }
+                item { LibraryEmptyState(text = text, libraryEmpty = source.isEmpty(), offline = filter == LibraryFilter.OFFLINE) }
             } else {
                 listItems(filtered, key = { it.id }) { media ->
                     MediaRow(
@@ -1354,11 +1537,42 @@ private fun LibraryScreen(
                         onPlay = { onPlay(media, filtered) },
                         onFavorite = { onFavorite(media) },
                         onAddQueue = { onAddQueue(media) },
-                        onPlayNext = { onPlayNext(media) }
+                        onPlayNext = { onPlayNext(media) },
+                        onDownload = if (filter != LibraryFilter.OFFLINE) { { onDownload(media) } } else null,
+                        onRemoveOffline = if (filter == LibraryFilter.OFFLINE) { { onRemoveOffline(media) } } else null,
+                        onAddToPlaylist = { onAddToPlaylist(media) }
                     )
                 }
             }
         }
+    }
+    if (showCreatePlaylist) {
+        CreatePlaylistDialog(
+            text = text,
+            onDismiss = { showCreatePlaylist = false },
+            onCreate = {
+                onCreatePlaylist(it)
+                showCreatePlaylist = false
+            }
+        )
+    }
+    val activePlaylist = selectedPlaylistId?.let { id -> state.playlists.firstOrNull { it.id == id } }
+    if (activePlaylist != null) {
+        PlaylistSheet(
+            text = text,
+            playlist = activePlaylist,
+            activeUri = state.player.current?.uri,
+            favorites = state.favorites,
+            onPlay = onPlay,
+            onFavorite = onFavorite,
+            onAddQueue = onAddQueue,
+            onPlayNext = onPlayNext,
+            onRemovePlaylist = {
+                onRemovePlaylist(activePlaylist)
+                selectedPlaylistId = null
+            },
+            onDismiss = { selectedPlaylistId = null }
+        )
     }
 }
 
@@ -1367,13 +1581,22 @@ private fun LibraryHeader(
     text: AppText,
     query: String,
     onQuery: (String) -> Unit,
-    filter: MediaKind,
-    onFilter: (MediaKind) -> Unit,
+    filter: LibraryFilter,
+    onFilter: (LibraryFilter) -> Unit,
     total: Int,
-    scanning: Boolean
+    scanning: Boolean,
+    playlists: List<Playlist>,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onCreatePlaylist: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-        SectionHeading(text.deviceMedia, total)
+        PlaylistsSection(
+            text = text,
+            playlists = playlists,
+            onOpen = onOpenPlaylist,
+            onCreate = onCreatePlaylist
+        )
+        SectionHeading(if (filter == LibraryFilter.OFFLINE) text.offline else text.deviceMedia, total)
         OutlinedTextField(
             value = query,
             onValueChange = onQuery,
@@ -1394,14 +1617,62 @@ private fun LibraryHeader(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LibraryFilterChip(text.all, filter == MediaKind.AUTO) { onFilter(MediaKind.AUTO) }
-            LibraryFilterChip(text.audio, filter == MediaKind.AUDIO) { onFilter(MediaKind.AUDIO) }
-            LibraryFilterChip(text.video, filter == MediaKind.VIDEO) { onFilter(MediaKind.VIDEO) }
+            LibraryFilterChip(text.all, filter == LibraryFilter.ALL) { onFilter(LibraryFilter.ALL) }
+            LibraryFilterChip(text.audio, filter == LibraryFilter.AUDIO) { onFilter(LibraryFilter.AUDIO) }
+            LibraryFilterChip(text.video, filter == LibraryFilter.VIDEO) { onFilter(LibraryFilter.VIDEO) }
+            LibraryFilterChip(text.offline, filter == LibraryFilter.OFFLINE) { onFilter(LibraryFilter.OFFLINE) }
         }
         if (scanning) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Text(text.scanning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsSection(
+    text: AppText,
+    playlists: List<Playlist>,
+    onOpen: (Playlist) -> Unit,
+    onCreate: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading(text.playlists, playlists.size)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ElevatedCard(
+                onClick = onCreate,
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Add, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Spacer(Modifier.width(6.dp))
+                    Text(text.newPlaylist, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            playlists.forEach { playlist ->
+                ElevatedCard(
+                    onClick = { onOpen(playlist) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).widthIn(max = 180.dp)) {
+                        Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${playlist.items.size}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
@@ -1420,11 +1691,11 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onClick: () -> U
 }
 
 @Composable
-private fun LibraryEmptyState(text: AppText, libraryEmpty: Boolean) {
+private fun LibraryEmptyState(text: AppText, libraryEmpty: Boolean, offline: Boolean) {
     EmptyState(
-        icon = if (libraryEmpty) Icons.Outlined.LibraryMusic else Icons.Outlined.Search,
-        title = if (libraryEmpty) text.emptyLibrary else text.noResults,
-        subtitle = if (libraryEmpty) text.scanDevice else text.searchLibrary
+        icon = if (offline) Icons.Outlined.Download else if (libraryEmpty) Icons.Outlined.LibraryMusic else Icons.Outlined.Search,
+        title = if (offline) text.offlineEmpty else if (libraryEmpty) text.emptyLibrary else text.noResults,
+        subtitle = if (offline) text.download else if (libraryEmpty) text.scanDevice else text.searchLibrary
     )
 }
 
@@ -1437,7 +1708,10 @@ private fun MediaGridCard(
     onPlay: () -> Unit,
     onFavorite: () -> Unit,
     onAddQueue: () -> Unit,
-    onPlayNext: () -> Unit
+    onPlayNext: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+    onRemoveOffline: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null
 ) {
     ElevatedCard(
         onClick = onPlay,
@@ -1457,7 +1731,10 @@ private fun MediaGridCard(
                     text = text,
                     onFavorite = onFavorite,
                     onAddQueue = onAddQueue,
-                    onPlayNext = onPlayNext
+                    onPlayNext = onPlayNext,
+                    onDownload = onDownload,
+                    onRemoveOffline = onRemoveOffline,
+                    onAddToPlaylist = onAddToPlaylist
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -1488,7 +1765,10 @@ private fun MediaMenuButton(
     onFavorite: () -> Unit,
     onAddQueue: () -> Unit,
     onPlayNext: () -> Unit,
-    onRemoveRecent: (() -> Unit)? = null
+    onRemoveRecent: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    onRemoveOffline: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -1511,6 +1791,27 @@ private fun MediaMenuButton(
                 leadingIcon = { Icon(Icons.Outlined.PlaylistPlay, null) },
                 onClick = { expanded = false; onPlayNext() }
             )
+            if (onAddToPlaylist != null) {
+                DropdownMenuItem(
+                    text = { Text(text.addToPlaylist) },
+                    leadingIcon = { Icon(Icons.Outlined.PlaylistPlay, null) },
+                    onClick = { expanded = false; onAddToPlaylist() }
+                )
+            }
+            if (onDownload != null) {
+                DropdownMenuItem(
+                    text = { Text(text.download) },
+                    leadingIcon = { Icon(Icons.Outlined.Download, null) },
+                    onClick = { expanded = false; onDownload() }
+                )
+            }
+            if (onRemoveOffline != null) {
+                DropdownMenuItem(
+                    text = { Text(text.removeOffline) },
+                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
+                    onClick = { expanded = false; onRemoveOffline() }
+                )
+            }
             if (onRemoveRecent != null) {
                 DropdownMenuItem(
                     text = { Text(text.removeRecent) },
@@ -1562,21 +1863,33 @@ private fun SortAndViewSheet(
 private fun SettingsScreen(
     modifier: Modifier,
     settings: UserSettings,
+    equalizer: EqualizerState,
     sleepTimerMinutes: Int?,
     sleepTimerRemainingMs: Long?,
     recentCount: Int,
     text: AppText,
     onSave: (UserSettings) -> Unit,
     onSleepTimer: (Int?) -> Unit,
-    onClearRecent: () -> Unit
+    onClearRecent: () -> Unit,
+    onSetEqualizerPreset: (Int) -> Unit,
+    onSetEqualizerBand: (Int, Int) -> Unit,
+    onExportData: () -> Unit,
+    onImportData: () -> Unit,
+    onCheckForUpdates: () -> Unit
 ) {
     var appearanceDialog by remember { mutableStateOf<AppearanceDialog?>(null) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showEqualizerDialog by remember { mutableStateOf(false) }
     val sleepSummary = if (sleepTimerMinutes != null && sleepTimerRemainingMs != null) {
         text.sleepTimerEndsIn(formatTime(sleepTimerRemainingMs))
     } else {
         text.sleepTimerSummary
+    }
+    val equalizerSummary = if (equalizer.supported) {
+        equalizer.presetNames.getOrNull(equalizer.currentPreset) ?: text.equalizer
+    } else {
+        text.equalizerUnavailable
     }
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -1592,38 +1905,30 @@ private fun SettingsScreen(
                         summary = themeLabel(settings.theme, text),
                         icon = Icons.Outlined.Palette,
                         index = 0,
-                        count = 5,
+                        count = 4,
                         onClick = { appearanceDialog = AppearanceDialog.THEME }
-                    )
-                    SettingsActionCard(
-                        title = text.accent,
-                        summary = accentLabel(settings.accent, text),
-                        icon = Icons.Outlined.AutoAwesome,
-                        index = 1,
-                        count = 5,
-                        onClick = { appearanceDialog = AppearanceDialog.COLOR }
                     )
                     SettingsActionCard(
                         title = text.language,
                         summary = settings.language.displayName,
                         icon = Icons.Outlined.Language,
-                        index = 2,
-                        count = 5,
+                        index = 1,
+                        count = 4,
                         onClick = { appearanceDialog = AppearanceDialog.LANGUAGE }
                     )
                     SettingSwitch(
                         label = text.pureBlack,
                         checked = settings.pureBlack,
-                        index = 3,
-                        count = 5,
+                        index = 2,
+                        count = 4,
                         icon = Icons.Outlined.Palette,
                         supportingText = text.pureBlackSummary
                     ) { onSave(settings.copy(pureBlack = it)) }
                     SettingSwitch(
                         label = text.systemFont,
                         checked = settings.useSystemFont,
-                        index = 4,
-                        count = 5,
+                        index = 3,
+                        count = 4,
                         icon = Icons.Outlined.Info,
                         supportingText = text.systemFontSummary
                     ) { onSave(settings.copy(useSystemFont = it)) }
@@ -1636,14 +1941,14 @@ private fun SettingsScreen(
                         label = text.keepScreenOn,
                         checked = settings.keepScreenOn,
                         index = 0,
-                        count = 3,
+                        count = 4,
                         icon = Icons.Outlined.PlayArrow
                     ) { onSave(settings.copy(keepScreenOn = it)) }
                     SettingSwitch(
                         label = text.autoplay,
                         checked = settings.autoplay,
                         index = 1,
-                        count = 3,
+                        count = 4,
                         icon = Icons.Outlined.PlaylistPlay
                     ) { onSave(settings.copy(autoplay = it)) }
                     SettingsActionCard(
@@ -1651,44 +1956,83 @@ private fun SettingsScreen(
                         summary = sleepSummary,
                         icon = Icons.Outlined.Timer,
                         index = 2,
-                        count = 3,
+                        count = 4,
                         onClick = { showSleepDialog = true }
+                    )
+                    SettingsActionCard(
+                        title = text.equalizer,
+                        summary = equalizerSummary,
+                        icon = Icons.Outlined.GraphicEq,
+                        index = 3,
+                        count = 4,
+                        enabled = equalizer.supported,
+                        onClick = { showEqualizerDialog = true }
                     )
                 }
             }
             item { SettingsSection(text.library) }
             item {
-                SettingsActionCard(
-                    title = text.clearRecent,
-                    summary = text.clearRecentSummary,
-                    icon = Icons.Outlined.DeleteSweep,
-                    index = 0,
-                    count = 1,
-                    trailingText = if (recentCount > 0) recentCount.toString() else null,
-                    enabled = recentCount > 0,
-                    onClick = onClearRecent
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = text.exportData,
+                        summary = text.exportDataSummary,
+                        icon = Icons.Outlined.Share,
+                        index = 0,
+                        count = 3,
+                        onClick = onExportData
+                    )
+                    SettingsActionCard(
+                        title = text.importData,
+                        summary = text.importDataSummary,
+                        icon = Icons.Outlined.PlaylistPlay,
+                        index = 1,
+                        count = 3,
+                        onClick = onImportData
+                    )
+                    SettingsActionCard(
+                        title = text.clearRecent,
+                        summary = text.clearRecentSummary,
+                        icon = Icons.Outlined.DeleteSweep,
+                        index = 2,
+                        count = 3,
+                        trailingText = if (recentCount > 0) recentCount.toString() else null,
+                        enabled = recentCount > 0,
+                        onClick = onClearRecent
+                    )
+                }
             }
             item { SettingsSection(text.about) }
             item {
-                SettingsActionCard(
-                    title = "Buge Player",
-                    summary = "${text.versionLabel} ${BuildConfig.VERSION_NAME} · ${text.privacyNote}",
-                    icon = Icons.Outlined.Info,
-                    index = 0,
-                    count = 1,
-                    onClick = { showAboutDialog = true }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SettingsActionCard(
+                        title = text.checkUpdates,
+                        summary = text.checkUpdatesSummary,
+                        icon = Icons.Outlined.Share,
+                        index = 0,
+                        count = 2,
+                        onClick = onCheckForUpdates
+                    )
+                    SettingsActionCard(
+                        title = "Buge Player",
+                        summary = "${text.versionLabel} ${BuildConfig.VERSION_NAME} · ${text.privacyNote}",
+                        icon = Icons.Outlined.Info,
+                        index = 1,
+                        count = 2,
+                        onClick = { showAboutDialog = true }
+                    )
+                }
             }
         }
         when (appearanceDialog) {
             AppearanceDialog.THEME -> ThemeSettingsDialog(settings, text, onSave) { appearanceDialog = null }
-            AppearanceDialog.COLOR -> ColorSettingsDialog(settings, text, onSave) { appearanceDialog = null }
             AppearanceDialog.LANGUAGE -> LanguageSettingsDialog(settings, text, onSave) { appearanceDialog = null }
             null -> Unit
         }
         if (showSleepDialog) {
             SleepTimerDialog(sleepTimerMinutes, text, onSleepTimer) { showSleepDialog = false }
+        }
+        if (showEqualizerDialog) {
+            EqualizerDialog(equalizer, text, onSetEqualizerPreset, onSetEqualizerBand) { showEqualizerDialog = false }
         }
         if (showAboutDialog) {
             AboutDialog(text) { showAboutDialog = false }
@@ -1884,15 +2228,6 @@ private fun themeLabel(theme: AppTheme, text: AppText): String = when (theme) {
     AppTheme.DARK -> text.dark
 }
 
-private fun accentLabel(accent: AccentMode, text: AppText): String = when (accent) {
-    AccentMode.SYSTEM -> text.system
-    AccentMode.ARTWORK -> text.artworkColor
-    AccentMode.VIOLET -> text.violet
-    AccentMode.OCEAN -> text.ocean
-    AccentMode.SUNSET -> text.sunset
-    AccentMode.FOREST -> text.forest
-}
-
 @Composable
 private fun ThemeSettingsDialog(
     settings: UserSettings,
@@ -1910,32 +2245,6 @@ private fun ThemeSettingsDialog(
                         label = themeLabel(theme, text),
                         selected = settings.theme == theme,
                         onSelect = { onSave(settings.copy(theme = theme)) }
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(text.done) } }
-    )
-}
-
-@Composable
-private fun ColorSettingsDialog(
-    settings: UserSettings,
-    text: AppText,
-    onSave: (UserSettings) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text.accent) },
-        text = {
-            Column {
-                AccentMode.entries.forEach { accent ->
-                    AppearanceOptionRow(
-                        label = accentLabel(accent, text),
-                        selected = settings.accent == accent,
-                        onSelect = { onSave(settings.copy(accent = accent)) },
-                        supportingText = if (accent == AccentMode.ARTWORK && settings.accent == accent) text.dynamicNote else null
                     )
                 }
             }
@@ -2106,6 +2415,9 @@ private fun MediaRow(
     onAddQueue: () -> Unit,
     onPlayNext: () -> Unit,
     onRemoveRecent: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
+    onRemoveOffline: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(20.dp)
@@ -2142,7 +2454,10 @@ private fun MediaRow(
                 onFavorite = onFavorite,
                 onAddQueue = onAddQueue,
                 onPlayNext = onPlayNext,
-                onRemoveRecent = onRemoveRecent
+                onRemoveRecent = onRemoveRecent,
+                onDownload = onDownload,
+                onRemoveOffline = onRemoveOffline,
+                onAddToPlaylist = onAddToPlaylist
             )
         }
     }
@@ -2153,20 +2468,13 @@ private fun MediaGlyph(media: BugeMedia, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    )
-                )
-            ),
+            .background(MaterialTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             if (isVideoMedia(media)) Icons.Outlined.VideoLibrary else Icons.Outlined.MusicNote,
             null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer
+            tint = MaterialTheme.colorScheme.onSecondaryContainer
         )
     }
 }
@@ -2286,7 +2594,12 @@ private fun NowPlayingScreen(
     onQueue: () -> Unit,
     onPlayRecommendation: (BugeMedia, List<BugeMedia>) -> Unit,
     onSleepTimer: (Int?) -> Unit,
-    onVolume: (Float) -> Unit
+    onVolume: (Float) -> Unit,
+    lyrics: String?,
+    lyricsLoading: Boolean,
+    lyricsNotFound: Boolean,
+    onLoadLyrics: () -> Unit,
+    onClearLyrics: () -> Unit
 ) {
     val media = snapshot.current ?: return
     val context = LocalContext.current
@@ -2298,6 +2611,7 @@ private fun NowPlayingScreen(
     }
     var speedSheet by rememberSaveable { mutableStateOf(false) }
     var showSleepDialog by rememberSaveable { mutableStateOf(false) }
+    var showLyricsSheet by rememberSaveable { mutableStateOf(false) }
     var showFullscreen by rememberSaveable { mutableStateOf(false) }
     var videoScale by rememberSaveable { mutableStateOf(VideoScale.FIT) }
     val isVideo = isVideoMedia(media)
@@ -2332,6 +2646,14 @@ private fun NowPlayingScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            showLyricsSheet = true
+                            onLoadLyrics()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Description, text.lyrics)
+                    }
                     IconButton(
                         enabled = !isSharing,
                         onClick = {
@@ -2374,15 +2696,7 @@ private fun NowPlayingScreen(
             Modifier
                 .fillMaxSize()
                 .padding(inset)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = .42f),
-                            MaterialTheme.colorScheme.surface,
-                            MaterialTheme.colorScheme.surface
-                        )
-                    )
-                )
+                .background(MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 Modifier
@@ -2559,6 +2873,19 @@ private fun NowPlayingScreen(
     }
     if (showSleepDialog) {
         SleepTimerDialog(sleepTimerMinutes, text, onSleepTimer) { showSleepDialog = false }
+    }
+    if (showLyricsSheet) {
+        LyricsSheet(
+            text = text,
+            title = media.title,
+            lyrics = lyrics,
+            loading = lyricsLoading,
+            notFound = lyricsNotFound,
+            onDismiss = {
+                showLyricsSheet = false
+                onClearLyrics()
+            }
+        )
     }
     shareError?.let { message ->
         AlertDialog(
@@ -2932,44 +3259,24 @@ private fun FullscreenVideoScreen(
 
 @Composable
 private fun ArtworkOrb(media: BugeMedia, playing: Boolean, modifier: Modifier) {
-    val rotation by animateFloatAsState(
-        targetValue = if (playing) 4f else 0f,
+    val scale by animateFloatAsState(
+        targetValue = if (playing) 1f else .96f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "artwork-tilt"
+        label = "artwork-scale"
     )
-    val primary = MaterialTheme.colorScheme.primary
-    val secondaryContainer = MaterialTheme.colorScheme.secondaryContainer
-    val tertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
-    Box(
-        modifier = modifier
-            .graphicsLayer { rotationZ = rotation }
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer
     ) {
-        Canvas(Modifier.fillMaxSize().padding(30.dp)) {
-            val r = size.minDimension / 2f
-            drawCircle(
-                brush = Brush.radialGradient(listOf(primary, primary.copy(alpha = .72f))),
-                radius = r
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                if (isVideoMedia(media)) Icons.Outlined.VideoLibrary else Icons.Outlined.MusicNote,
+                null,
+                modifier = Modifier.size(84.dp),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            drawCircle(secondaryContainer, radius = r * .74f)
-            drawCircle(tertiaryContainer.copy(alpha = .9f), radius = r * .46f)
-            drawCircle(primary, radius = r * .17f)
         }
-        Icon(
-            if (isVideoMedia(media)) Icons.Outlined.VideoLibrary else Icons.Outlined.MusicNote,
-            null,
-            modifier = Modifier.size(70.dp),
-            tint = MaterialTheme.colorScheme.onPrimary
-        )
     }
 }
 
@@ -3245,6 +3552,394 @@ private fun NetworkMediaDialog(text: AppText, onDismiss: () -> Unit, onPlay: (Bu
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(text.cancel) }
         }
+    )
+}
+
+@Composable
+private fun SearchScreen(
+    modifier: Modifier,
+    state: BugeUiState,
+    text: AppText,
+    onSearchOnline: (String) -> Unit,
+    onClearOnlineSearch: () -> Unit,
+    onPlay: (BugeMedia, List<BugeMedia>) -> Unit,
+    onFavorite: (BugeMedia) -> Unit,
+    onAddQueue: (BugeMedia) -> Unit,
+    onPlayNext: (BugeMedia) -> Unit,
+    onDownload: (BugeMedia) -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit
+) {
+    val suggestions = remember(state.onlineResults) {
+        state.onlineResults.flatMap { listOf(it.title, it.artist) }.filter { it.isNotBlank() }.distinct().take(8)
+    }
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                SectionHeading(text.searchOnline, state.onlineResults.size)
+                OutlinedTextField(
+                    value = state.onlineQuery,
+                    onValueChange = onSearchOnline,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(text.searchOnlineHint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = {
+                        if (state.onlineQuery.isNotBlank()) {
+                            IconButton(onClick = onClearOnlineSearch) {
+                                Icon(Icons.Filled.Close, text.close)
+                            }
+                        } else if (state.isOnlineLoading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                if (suggestions.isNotEmpty()) {
+                    Text(text.suggestions, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        suggestions.forEach { suggestion ->
+                            FilterChip(
+                                selected = state.onlineQuery.equals(suggestion, ignoreCase = true),
+                                onClick = { onSearchOnline(suggestion) },
+                                label = { Text(suggestion, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+                if (state.isOnlineLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }
+        }
+        when {
+            state.isOnlineLoading && state.onlineResults.isEmpty() -> item {
+                Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            state.onlineError -> item {
+                EmptyState(Icons.Outlined.Search, text.onlineError, text.searchOnlineHint)
+            }
+            state.onlineQuery.isBlank() -> item {
+                EmptyState(Icons.Outlined.Search, text.searchOnline, text.searchOnlineHint)
+            }
+            state.onlineResults.isEmpty() -> item {
+                EmptyState(Icons.Outlined.Search, text.onlineEmpty, text.searchOnlineHint)
+            }
+            else -> listItems(state.onlineResults, key = { it.id }) { media ->
+                MediaRow(
+                    media = media,
+                    active = state.player.current?.uri == media.uri,
+                    favorite = state.favorites.any { it.uri == media.uri },
+                    text = text,
+                    onPlay = { onPlay(media, state.onlineResults) },
+                    onFavorite = { onFavorite(media) },
+                    onAddQueue = { onAddQueue(media) },
+                    onPlayNext = { onPlayNext(media) },
+                    onDownload = { onDownload(media) },
+                    onAddToPlaylist = { onAddToPlaylist(media) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioScreen(
+    modifier: Modifier,
+    state: BugeUiState,
+    text: AppText,
+    onPlay: (BugeMedia, List<BugeMedia>) -> Unit,
+    onFavorite: (BugeMedia) -> Unit,
+    onAddQueue: (BugeMedia) -> Unit,
+    onPlayNext: (BugeMedia) -> Unit,
+    onAddToPlaylist: (BugeMedia) -> Unit
+) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item {
+            SectionHeading(text.radioStations, RadioStations.all.size)
+        }
+        listItems(RadioStations.all, key = { it.id }) { media ->
+            MediaRow(
+                media = media,
+                active = state.player.current?.uri == media.uri,
+                favorite = state.favorites.any { it.uri == media.uri },
+                text = text,
+                onPlay = { onPlay(media, RadioStations.all) },
+                onFavorite = { onFavorite(media) },
+                onAddQueue = { onAddQueue(media) },
+                onPlayNext = { onPlayNext(media) },
+                onAddToPlaylist = { onAddToPlaylist(media) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreatePlaylistDialog(text: AppText, onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text.newPlaylist) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(text.playlistName) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name) }) {
+                Text(text.done)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text.cancel) }
+        }
+    )
+}
+
+@Composable
+private fun ImportPlaylistDialog(text: AppText, onDismiss: () -> Unit, onImport: (String, String) -> Unit) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    val valid = url.startsWith("http://") || url.startsWith("https://")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text.importPlaylist) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(text.playlistUrlHint) },
+                    leadingIcon = { Icon(Icons.Outlined.AddLink, null) },
+                    singleLine = true,
+                    isError = url.isNotBlank() && !valid,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(text.playlistName) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onImport(url.trim(), name.trim()) }) {
+                Text(text.importAction)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text.cancel) }
+        }
+    )
+}
+
+@Composable
+private fun AddToPlaylistDialog(
+    text: AppText,
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onSelect: (Playlist) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text.addToPlaylist) },
+        text = {
+            if (playlists.isEmpty()) {
+                Text(text.noPlaylists, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    listItems(playlists, key = { it.id }) { playlist ->
+                        val shape = RoundedCornerShape(12.dp)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(shape)
+                                .clickable { onSelect(playlist) }
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.PlaylistPlay, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${playlist.items.size}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(text.cancel) }
+        }
+    )
+}
+
+@Composable
+private fun PlaylistSheet(
+    text: AppText,
+    playlist: Playlist,
+    activeUri: String?,
+    favorites: List<BugeMedia>,
+    onPlay: (BugeMedia, List<BugeMedia>) -> Unit,
+    onFavorite: (BugeMedia) -> Unit,
+    onAddQueue: (BugeMedia) -> Unit,
+    onPlayNext: (BugeMedia) -> Unit,
+    onRemovePlaylist: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(playlist.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${playlist.items.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onRemovePlaylist) {
+                    Icon(Icons.Outlined.DeleteOutline, "Delete playlist")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (playlist.items.isEmpty()) {
+                EmptyState(Icons.Outlined.PlaylistPlay, text.noPlaylists, text.queueEmptySub)
+            } else {
+                LazyColumn(
+                    Modifier.heightIn(max = 480.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listItems(playlist.items, key = { it.id }) { media ->
+                        MediaRow(
+                            media = media,
+                            active = activeUri == media.uri,
+                            favorite = favorites.any { it.uri == media.uri },
+                            text = text,
+                            onPlay = { onPlay(media, playlist.items) },
+                            onFavorite = { onFavorite(media) },
+                            onAddQueue = { onAddQueue(media) },
+                            onPlayNext = { onPlayNext(media) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsSheet(
+    text: AppText,
+    title: String,
+    lyrics: String?,
+    loading: Boolean,
+    notFound: Boolean,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(text.lyrics, style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            when {
+                loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text(text.lyricsLoading, style = MaterialTheme.typography.bodyMedium)
+                }
+                notFound || lyrics.isNullOrBlank() -> Text(
+                    text.lyricsEmpty,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+                else -> Text(
+                    lyrics,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerDialog(
+    equalizer: EqualizerState,
+    text: AppText,
+    onPreset: (Int) -> Unit,
+    onBand: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text.equalizer) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!equalizer.supported) {
+                    Text(text.equalizerUnavailable, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    if (equalizer.presetNames.isNotEmpty()) {
+                        Text("Presets", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            equalizer.presetNames.forEachIndexed { index, name ->
+                                FilterChip(
+                                    selected = equalizer.currentPreset == index,
+                                    onClick = { onPreset(index) },
+                                    label = { Text(name) }
+                                )
+                            }
+                        }
+                    }
+                    equalizer.bandLevels.forEachIndexed { index, level ->
+                        Column {
+                            Text("Band ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                            Slider(
+                                value = level.toFloat(),
+                                onValueChange = { onBand(index, it.toInt()) },
+                                valueRange = equalizer.minLevel.toFloat()..equalizer.maxLevel.toFloat()
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(text.done) } }
     )
 }
 
