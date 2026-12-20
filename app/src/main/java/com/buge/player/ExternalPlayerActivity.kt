@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.buge.player
 
 import android.app.Activity
@@ -20,6 +22,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,8 +60,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,12 +69,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -380,11 +387,51 @@ private fun scaleLabel(scale: VideoScale): String = when (scale) {
 @Composable
 private fun ExternalProgress(snapshot: PlayerSnapshot, onSeek: (Long) -> Unit) {
     val duration = max(snapshot.durationMs, 1L)
-    Slider(
-        value = snapshot.positionMs.coerceIn(0, duration).toFloat(),
-        onValueChange = { onSeek(it.toLong()) },
-        valueRange = 0f..duration.toFloat()
+    val fraction = if (snapshot.durationMs > 0) {
+        (snapshot.positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    ExternalWavySeekBar(
+        progress = fraction,
+        onSeekFraction = { onSeek((it * duration).toLong()) },
+        modifier = Modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun ExternalWavySeekBar(
+    progress: Float,
+    onSeekFraction: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    color: ComposeColor = MaterialTheme.colorScheme.primary,
+    trackColor: ComposeColor = MaterialTheme.colorScheme.surfaceContainerHighest
+) {
+    val latestProgress by rememberUpdatedState(progress.coerceIn(0f, 1f))
+    val latestOnSeek by rememberUpdatedState(onSeekFraction)
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val width = size.width.coerceAtLeast(1).toFloat()
+                    latestOnSeek((down.position.x / width).coerceIn(0f, 1f))
+                    drag(down.id) { change ->
+                        latestOnSeek((change.position.x / width).coerceIn(0f, 1f))
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        LinearWavyProgressIndicator(
+            progress = { latestProgress },
+            modifier = Modifier.fillMaxWidth(),
+            color = color,
+            trackColor = trackColor
+        )
+    }
 }
 
 @Composable

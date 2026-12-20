@@ -28,6 +28,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,6 +115,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -121,6 +125,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -132,6 +137,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFloatingActionButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -142,9 +148,12 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -167,6 +176,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -179,6 +189,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -547,12 +558,19 @@ private fun AppShell(
                 },
                 floatingActionButton = {
                     if (destination != Destination.SETTINGS) {
-                        BugeAddFab(
-                            text = text,
-                            onAddStream = onAddStream,
-                            onScanLibrary = onScanLibrary,
-                            onImportPlaylist = onImportPlaylistRequest
+                        val fabLift by animateDpAsState(
+                            targetValue = if (current != null) 84.dp else 0.dp,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "fab-lift"
                         )
+                        Box(Modifier.padding(bottom = fabLift)) {
+                            BugeAddFab(
+                                text = text,
+                                onAddStream = onAddStream,
+                                onScanLibrary = onScanLibrary,
+                                onImportPlaylist = onImportPlaylistRequest
+                            )
+                        }
                     }
                 },
                 snackbarHost = { SnackbarHost(snackbar) }
@@ -654,7 +672,7 @@ private fun AppShell(
 }
 
 private fun destinationTitle(destination: Destination, text: AppText): String = when (destination) {
-    Destination.HOME -> "Buge Player"
+    Destination.HOME -> ""
     Destination.LIBRARY -> text.library
     Destination.SEARCH -> text.searchOnline
     Destination.RADIO -> text.radio
@@ -680,7 +698,11 @@ private fun BugeTopBar(
     onSort: () -> Unit
 ) {
     CenterAlignedTopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = {
+            if (title.isNotBlank()) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         navigationIcon = {
             Box(Modifier.padding(start = 16.dp)) {
                 BrandMark(Modifier.size(36.dp))
@@ -1253,11 +1275,6 @@ private fun HeroCard(
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .72f)
                         )
                     }
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("M3") },
-                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(16.dp)) }
-                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 val current = snapshot.current
@@ -1614,14 +1631,22 @@ private fun LibraryHeader(
             singleLine = true,
             shape = RoundedCornerShape(18.dp)
         )
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            LibraryFilterChip(text.all, filter == LibraryFilter.ALL) { onFilter(LibraryFilter.ALL) }
-            LibraryFilterChip(text.audio, filter == LibraryFilter.AUDIO) { onFilter(LibraryFilter.AUDIO) }
-            LibraryFilterChip(text.video, filter == LibraryFilter.VIDEO) { onFilter(LibraryFilter.VIDEO) }
-            LibraryFilterChip(text.offline, filter == LibraryFilter.OFFLINE) { onFilter(LibraryFilter.OFFLINE) }
+        val filterOptions = listOf(
+            LibraryFilter.ALL to text.all,
+            LibraryFilter.AUDIO to text.audio,
+            LibraryFilter.VIDEO to text.video,
+            LibraryFilter.OFFLINE to text.offline
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            filterOptions.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = filter == value,
+                    onClick = { onFilter(value) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = filterOptions.size),
+                    icon = {},
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                )
+            }
         }
         if (scanning) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1677,18 +1702,6 @@ private fun PlaylistsSection(
             }
         }
     }
-}
-
-@Composable
-private fun LibraryFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = if (selected) {
-            { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }
-        } else null
-    )
 }
 
 @Composable
@@ -1841,20 +1854,17 @@ private fun SortAndViewSheet(
             AppearanceOptionRow(text.sortDuration, sortMode == SortMode.DURATION) { onSortMode(SortMode.DURATION) }
             AppearanceOptionRow(text.sortAdded, sortMode == SortMode.ADDED) { onSortMode(SortMode.ADDED) }
             HorizontalDivider()
-            Text(text.viewList, style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !gridView,
-                    onClick = { onGridView(false) },
-                    label = { Text(text.viewList) },
-                    leadingIcon = { Icon(Icons.Outlined.List, null, Modifier.size(18.dp)) }
-                )
-                FilterChip(
-                    selected = gridView,
-                    onClick = { onGridView(true) },
-                    label = { Text(text.viewGrid) },
-                    leadingIcon = { Icon(Icons.Outlined.GridView, null, Modifier.size(18.dp)) }
-                )
+            val viewOptions = listOf(false to text.viewList, true to text.viewGrid)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                viewOptions.forEachIndexed { index, (isGrid, label) ->
+                    SegmentedButton(
+                        selected = gridView == isGrid,
+                        onClick = { onGridView(isGrid) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = viewOptions.size),
+                        icon = {},
+                        label = { Text(label) }
+                    )
+                }
             }
         }
     }
@@ -2763,98 +2773,116 @@ private fun NowPlayingScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(14.dp))
-                PlayerProgress(snapshot, onSeek)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        formatTime(snapshot.positionMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        if (snapshot.durationMs > 0) formatTime(snapshot.durationMs) else text.live,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    FilledTonalIconButton(
-                        onClick = onShuffle,
-                        colors = activeTonalColors(snapshot.shuffleEnabled)
-                    ) {
-                        Icon(Icons.Outlined.Shuffle, text.shuffle)
-                    }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Outlined.SkipPrevious, text.previous, Modifier.size(34.dp))
-                    }
-                    FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(76.dp)) {
-                        Icon(
-                            if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            if (snapshot.isPlaying) text.pause else text.play,
-                            Modifier.size(40.dp)
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        WavySeekBar(
+                            progress = if (snapshot.durationMs > 0) {
+                                (snapshot.positionMs.toFloat() / snapshot.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            },
+                            onSeekFraction = { fraction ->
+                                if (snapshot.durationMs > 0) onSeek((fraction * snapshot.durationMs).toLong())
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                formatTime(snapshot.positionMs),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (snapshot.durationMs > 0) formatTime(snapshot.durationMs) else text.live,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = onShuffle,
+                                colors = activeTonalColors(snapshot.shuffleEnabled)
+                            ) {
+                                Icon(Icons.Outlined.Shuffle, text.shuffle)
+                            }
+                            IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
+                                Icon(Icons.Outlined.SkipPrevious, text.previous, Modifier.size(34.dp))
+                            }
+                            FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(76.dp)) {
+                                Icon(
+                                    if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                    if (snapshot.isPlaying) text.pause else text.play,
+                                    Modifier.size(40.dp)
+                                )
+                            }
+                            IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
+                                Icon(Icons.Outlined.SkipNext, text.next, Modifier.size(34.dp))
+                            }
+                            FilledTonalIconButton(
+                                onClick = onRepeat,
+                                colors = activeTonalColors(snapshot.repeatMode != 0)
+                            ) {
+                                Icon(
+                                    if (snapshot.repeatMode == 1) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
+                                    text.repeat
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalIconButton(onClick = { onSeekBy(-10_000) }) {
+                                Icon(Icons.Outlined.Replay10, text.back10)
+                            }
+                            FilledTonalIconButton(onClick = { onSeekBy(10_000) }) {
+                                Icon(Icons.Outlined.Forward10, text.forward10)
+                            }
+                            FilledTonalButton(onClick = { speedSheet = true }) {
+                                Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("${snapshot.speed}×")
+                            }
+                            FilledTonalButton(onClick = { showSleepDialog = true }) {
+                                Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (sleepTimerMinutes == null) text.sleepTimer else sleepSummary)
+                            }
+                            FilledTonalButton(onClick = onQueue) {
+                                Icon(Icons.Outlined.QueueMusic, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("${text.queue} · $queueCount")
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (snapshot.volume <= 0.01f) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                                text.volume,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Slider(
+                                value = snapshot.volume.coerceIn(0f, 1f),
+                                onValueChange = onVolume,
+                                valueRange = 0f..1f,
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                            )
+                        }
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Outlined.SkipNext, text.next, Modifier.size(34.dp))
-                    }
-                    FilledTonalIconButton(
-                        onClick = onRepeat,
-                        colors = activeTonalColors(snapshot.repeatMode != 0)
-                    ) {
-                        Icon(
-                            if (snapshot.repeatMode == 1) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat,
-                            text.repeat
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(onClick = { onSeekBy(-10_000) }) {
-                        Icon(Icons.Outlined.Replay10, text.back10)
-                    }
-                    FilledTonalIconButton(onClick = { onSeekBy(10_000) }) {
-                        Icon(Icons.Outlined.Forward10, text.forward10)
-                    }
-                    AssistChip(
-                        onClick = { speedSheet = true },
-                        label = { Text("${snapshot.speed}×") },
-                        leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) }
-                    )
-                    AssistChip(
-                        onClick = { showSleepDialog = true },
-                        label = { Text(if (sleepTimerMinutes == null) text.sleepTimer else sleepSummary) },
-                        leadingIcon = { Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp)) }
-                    )
-                    AssistChip(
-                        onClick = onQueue,
-                        label = { Text("${text.queue} · $queueCount") },
-                        leadingIcon = { Icon(Icons.Outlined.QueueMusic, null, Modifier.size(16.dp)) }
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (snapshot.volume <= 0.01f) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
-                        text.volume,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Slider(
-                        value = snapshot.volume.coerceIn(0f, 1f),
-                        onValueChange = onVolume,
-                        valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                    )
                 }
                 Spacer(Modifier.height(22.dp))
                 if (randomPicks.isNotEmpty()) {
@@ -3206,10 +3234,18 @@ private fun FullscreenVideoScreen(
                     shape = RoundedCornerShape(24.dp)
                 ) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Slider(
-                            value = snapshot.positionMs.coerceIn(0, max(snapshot.durationMs, 1L)).toFloat(),
-                            onValueChange = { onSeek(it.toLong()); reveal() },
-                            valueRange = 0f..max(snapshot.durationMs, 1L).toFloat()
+                        val fullDuration = max(snapshot.durationMs, 1L)
+                        val fullFraction = if (snapshot.durationMs > 0) {
+                            (snapshot.positionMs.toFloat() / fullDuration.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        WavySeekBar(
+                            progress = fullFraction,
+                            onSeekFraction = { onSeek((it * fullDuration).toLong()); reveal() },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = .24f)
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
@@ -3282,12 +3318,52 @@ private fun ArtworkOrb(media: BugeMedia, playing: Boolean, modifier: Modifier) {
 }
 
 @Composable
+private fun WavySeekBar(
+    progress: Float,
+    onSeekFraction: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+) {
+    val latestProgress by rememberUpdatedState(progress.coerceIn(0f, 1f))
+    val latestOnSeek by rememberUpdatedState(onSeekFraction)
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val width = size.width.coerceAtLeast(1).toFloat()
+                    latestOnSeek((down.position.x / width).coerceIn(0f, 1f))
+                    drag(down.id) { change ->
+                        latestOnSeek((change.position.x / width).coerceIn(0f, 1f))
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        LinearWavyProgressIndicator(
+            progress = { latestProgress },
+            modifier = Modifier.fillMaxWidth(),
+            color = color,
+            trackColor = trackColor
+        )
+    }
+}
+
+@Composable
 private fun PlayerProgress(snapshot: PlayerSnapshot, onSeek: (Long) -> Unit) {
     val safeDuration = max(snapshot.durationMs, 1L)
-    Slider(
-        value = snapshot.positionMs.coerceIn(0, safeDuration).toFloat(),
-        onValueChange = { onSeek(it.toLong()) },
-        valueRange = 0f..safeDuration.toFloat()
+    val fraction = if (snapshot.durationMs > 0) {
+        (snapshot.positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    WavySeekBar(
+        progress = fraction,
+        onSeekFraction = { onSeek((it * safeDuration).toLong()) },
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
@@ -3311,19 +3387,17 @@ private fun SpeedSheet(current: Float, text: AppText, onSpeed: (Float) -> Unit, 
                 onValueChangeFinished = { onSpeed(sliderValue.coerceIn(.25f, 3f)) },
                 valueRange = .25f..3f
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            val presets = listOf(.5f, 1f, 1.5f, 2f, 3f)
+            ButtonGroup(
+                overflowIndicator = {},
+                modifier = Modifier.fillMaxWidth()
             ) {
-                listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f, 3f).forEach { speed ->
-                    val selected = abs(current - speed) < 0.001f
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSpeed(speed); onDismiss() },
-                        label = { Text("${speed}×") },
-                        leadingIcon = if (selected) {
-                            { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }
-                        } else null
+                presets.forEach { speed ->
+                    toggleableItem(
+                        checked = abs(current - speed) < 0.001f,
+                        label = "${speed}×",
+                        onCheckedChange = { onSpeed(speed); onDismiss() },
+                        weight = 1f
                     )
                 }
             }
@@ -3513,20 +3587,19 @@ private fun NetworkMediaDialog(text: AppText, onDismiss: () -> Unit, onPlay: (Bu
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(text.mediaType, style = MaterialTheme.typography.labelLarge)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        Triple(MediaKind.AUTO, text.automatic, Icons.Outlined.AutoAwesome),
-                        Triple(MediaKind.AUDIO, text.audio, Icons.Outlined.MusicNote),
-                        Triple(MediaKind.VIDEO, text.video, Icons.Outlined.VideoLibrary)
-                    ).forEach { (value, label, icon) ->
-                        FilterChip(
+                val kindOptions = listOf(
+                    MediaKind.AUTO to text.automatic,
+                    MediaKind.AUDIO to text.audio,
+                    MediaKind.VIDEO to text.video
+                )
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    kindOptions.forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
                             selected = kind == value,
                             onClick = { kind = value },
-                            label = { Text(label) },
-                            leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) }
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = kindOptions.size),
+                            icon = {},
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
                 }

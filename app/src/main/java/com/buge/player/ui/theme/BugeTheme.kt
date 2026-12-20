@@ -4,7 +4,8 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -128,6 +129,7 @@ private val BugeShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BugeTheme(settings: UserSettings, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
@@ -158,5 +160,5 @@ fun BugeTheme(settings: UserSettings, content: @Composable () -> Unit) {
         baseScheme
     }
     val typography = if (settings.useSystemFont) SystemTypography else BugeTypography
-    MaterialTheme(colorScheme = colorScheme, typography = typography, shapes = BugeShapes, content = content)
+    MaterialExpressiveTheme(colorScheme = colorScheme, shapes = BugeShapes, typography = typography, content = content)
 }
