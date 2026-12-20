@@ -9,14 +9,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.buge.player.data.AppLanguage
 import com.buge.player.data.BugeMedia
+import com.buge.player.data.MediaKind
 import com.buge.player.data.PlayerRepository
 import com.buge.player.data.PlayerSnapshot
 import com.buge.player.data.UserSettings
 import com.buge.player.media.MediaScanner
-import com.buge.player.media.PlaybackService
 import com.buge.player.media.PlaybackConnection
+import com.buge.player.media.PlaybackService
 import com.buge.player.util.ArtworkPalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +40,9 @@ data class BugeUiState(
     val queue: List<BugeMedia> = emptyList(),
     val onboardingCompleted: Boolean? = null,
     val artworkSeedFor: String? = null,
-    val externalOpenMedia: BugeMedia? = null
+    val externalOpenMedia: BugeMedia? = null,
+    val sleepTimerMinutes: Int? = null,
+    val sleepTimerRemainingMs: Long? = null
 )
 
 class BugeViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,13 +52,16 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<BugeUiState> = _uiState.asStateFlow()
     val player = connection.player
     private var lastRememberedUri: String? = null
+    private var sleepJob: Job? = null
 
     init {
         connection.connect()
-        viewModelScope.launch { repository.settings.collect { settings ->
-            connection.setAutoplay(settings.autoplay)
-            update { copy(settings = settings) }
-        } }
+        viewModelScope.launch {
+            repository.settings.collect { settings ->
+                connection.setAutoplay(settings.autoplay)
+                update { copy(settings = settings) }
+            }
+        }
         viewModelScope.launch { repository.favorites.collect { update { copy(favorites = it) } } }
         viewModelScope.launch { repository.recent.collect { update { copy(recent = it) } } }
         viewModelScope.launch { repository.queue.collect { update { copy(queue = it) } } }
@@ -81,6 +89,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.saveQueue(if (queue.isEmpty()) listOf(media) else queue) }
     }
 
+    fun resumeSession() {
+        val queue = uiState.value.queue
+        if (queue.isNotEmpty()) {
+            play(queue.first(), queue)
+        } else {
+            uiState.value.recent.firstOrNull()?.let { play(it) }
+        }
+    }
+
     fun openExternalMedia(media: BugeMedia) {
         update { copy(externalOpenMedia = media) }
         play(media)
@@ -88,7 +105,6 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissExternalPlayer() = update { copy(externalOpenMedia = null) }
 
-    /** Stops Media3 and removes the standalone external-player task without leaving audio alive. */
     fun stopPlaybackAndExit() {
         connection.stopAndClear()
         connection.release()
@@ -108,9 +124,64 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addToQueue(media: BugeMedia) {
         connection.append(media)
-        viewModelScope.launch { repository.saveQueue(uiState.value.queue + media) }
+        viewModelScope.launch {
+            val current = uiState.value.queue
+            val nowPlaying = uiState.value.player.current
+            val updated = if (current.isEmpty() && nowPlaying != null) listOf(nowPlaying, media) else current + media
+            repository.saveQueue(updated.distinctBy { it.uri })
+        }
     }
 
+    fun playNext(media: BugeMedia) {
+        connection.insertNext(media)
+        viewModelScope.launch {
+            val queue = uiState.value.queue.toMutableList()
+            val current = uiState.value.player.current
+            val index = queue.indexOfFirst { it.uri == current?.uri }
+            if (index >= 0) queue.add(index + 1, media) else queue.add(0, media)
+            repository.saveQueue(queue.distinctBy { it.uri })
+        }
+    }
+
+    fun removeFromQueue(media: BugeMedia) {
+        connection.removeMedia(media.id)
+        viewModelScope.launch {
+            repository.saveQueue(uiState.value.queue.filterNot { it.uri == media.uri })
+        }
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val queue = uiState.value.queue
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        connection.moveItem(from, to)
+        val updated = queue.toMutableList()
+        val item = updated.removeAt(from)
+        updated.add(to, item)
+        viewModelScope.launch { repository.saveQueue(updated) }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        sleepJob?.cancel()
+        sleepJob = null
+        if (minutes == null || minutes <= 0) {
+            update { copy(sleepTimerMinutes = null, sleepTimerRemainingMs = null) }
+            return
+        }
+        val totalMs = minutes * 60_000L
+        update { copy(sleepTimerMinutes = minutes, sleepTimerRemainingMs = totalMs) }
+        sleepJob = viewModelScope.launch {
+            var remaining = totalMs
+            while (remaining > 0) {
+                delay(1_000)
+                remaining -= 1_000
+                update { copy(sleepTimerRemainingMs = remaining.coerceAtLeast(0)) }
+            }
+            connection.pause()
+            update { copy(sleepTimerMinutes = null, sleepTimerRemainingMs = null) }
+        }
+    }
+
+    fun setVolume(volume: Float) = connection.setVolume(volume)
     fun togglePlay() = connection.togglePlay()
     fun seekTo(position: Long) = connection.seekTo(position)
     fun seekBy(delta: Long) = connection.seekBy(delta)
@@ -119,8 +190,15 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     fun setSpeed(speed: Float) = connection.setSpeed(speed)
     fun toggleShuffle() = connection.toggleShuffle()
     fun cycleRepeat() = connection.cycleRepeat()
-    fun clearQueue() { connection.clear(); viewModelScope.launch { repository.saveQueue(emptyList()) } }
+
+    fun clearQueue() {
+        connection.clear()
+        viewModelScope.launch { repository.saveQueue(emptyList()) }
+    }
+
     fun toggleFavorite(media: BugeMedia) = viewModelScope.launch { repository.toggleFavorite(media) }
+    fun removeRecent(media: BugeMedia) = viewModelScope.launch { repository.removeRecent(media) }
+    fun clearRecent() = viewModelScope.launch { repository.clearRecent() }
 
     fun scanLibrary() = viewModelScope.launch {
         update { copy(isScanning = true) }
@@ -160,7 +238,7 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun isVideoMedia(media: BugeMedia): Boolean =
-        media.kind == com.buge.player.data.MediaKind.VIDEO || media.uri.lowercase().let {
+        media.kind == MediaKind.VIDEO || media.uri.lowercase().let {
             it.contains(".mp4") || it.contains(".mkv") || it.contains(".webm") || it.contains(".m3u8")
         }
 
@@ -171,9 +249,12 @@ class BugeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun update(transform: BugeUiState.() -> BugeUiState) { _uiState.value = _uiState.value.transform() }
+    private fun update(transform: BugeUiState.() -> BugeUiState) {
+        _uiState.value = _uiState.value.transform()
+    }
 
     override fun onCleared() {
+        sleepJob?.cancel()
         connection.release()
         super.onCleared()
     }

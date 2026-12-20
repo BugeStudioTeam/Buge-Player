@@ -2,46 +2,130 @@ package com.buge.player.ui
 
 import com.buge.player.data.AppLanguage
 
-/** All application-facing copy is kept here so every language selector entry changes real UI text. */
 class AppText(locale: AppLanguage) {
     private data class Copy(
-        val home: String, val library: String, val settings: String, val nowPlaying: String,
-        val addStream: String, val streamHint: String, val title: String, val artist: String,
-        val artwork: String, val mediaType: String, val playNow: String, val cancel: String,
-        val recent: String, val forYou: String, val randomMediaHint: String, val favorites: String,
-        val deviceMedia: String, val scanDevice: String, val scanning: String, val emptyLibrary: String,
-        val noRecent: String, val noFavorites: String, val theme: String, val accent: String,
-        val language: String, val keepScreenOn: String, val autoplay: String, val system: String,
-        val light: String, val dark: String, val artworkColor: String, val violet: String,
-        val ocean: String, val sunset: String, val forest: String, val queue: String,
-        val clearQueue: String, val speed: String, val permissionNeeded: String, val playerReady: String,
-        val unableToPlay: String, val audio: String, val video: String, val automatic: String,
-        val dynamicNote: String, val welcomeEyebrow: String, val welcomeTitle: String,
-        val welcomeBody: String, val welcomeStart: String, val welcomeFeatureOne: String,
-        val welcomeFeatureTwo: String
+        val home: String = "Home",
+        val library: String = "Library",
+        val settings: String = "Settings",
+        val nowPlaying: String = "Now playing",
+        val addStream: String = "Add network media",
+        val streamHint: String = "HTTP, HTTPS, or HLS (.m3u8) URL",
+        val title: String = "Title",
+        val artist: String = "Artist / channel",
+        val artwork: String = "Artwork image URL (optional)",
+        val mediaType: String = "Media type",
+        val playNow: String = "Play now",
+        val cancel: String = "Cancel",
+        val recent: String = "Recently played",
+        val forYou: String = "Random picks for you",
+        val randomMediaHint: String = "Tap any card to play",
+        val favorites: String = "Favorites",
+        val deviceMedia: String = "On this device",
+        val scanDevice: String = "Scan device media",
+        val scanning: String = "Scanning…",
+        val emptyLibrary: String = "No device media found",
+        val noRecent: String = "Played media will appear here.",
+        val noFavorites: String = "Tap a heart to add media here.",
+        val theme: String = "App theme",
+        val accent: String = "Color source",
+        val language: String = "Language",
+        val keepScreenOn: String = "Keep screen on while playing",
+        val autoplay: String = "Autoplay",
+        val system: String = "System",
+        val light: String = "Light",
+        val dark: String = "Dark",
+        val artworkColor: String = "Dynamic artwork color",
+        val violet: String = "Violet",
+        val ocean: String = "Ocean",
+        val sunset: String = "Sunset",
+        val forest: String = "Forest",
+        val queue: String = "Queue",
+        val clearQueue: String = "Clear queue",
+        val speed: String = "Playback speed",
+        val permissionNeeded: String = "Media permission is required to scan device media.",
+        val playerReady: String = "Ready to play",
+        val unableToPlay: String = "Unable to play this media",
+        val audio: String = "Audio",
+        val video: String = "Video",
+        val automatic: String = "Automatic",
+        val dynamicNote: String = "This extracts a real dominant color from embedded art, video frames, or the supplied artwork URL.",
+        val welcomeEyebrow: String = "YOUR SOUND SPACE",
+        val welcomeTitle: String = "Every frame,\ndeserves a soundtrack.",
+        val welcomeBody: String = "Play device media, HTTP audio and video, and HLS live streams—then let the interface bloom from what you are watching.",
+        val welcomeStart: String = "Begin listening",
+        val welcomeFeatureOne: String = "Seamless streaming",
+        val welcomeFeatureTwo: String = "Color, made personal",
+        val addMedia: String = "Add media",
+        val done: String = "Done",
+        val close: String = "Close",
+        val more: String = "More",
+        val back: String = "Back",
+        val share: String = "Share",
+        val favorite: String = "Favorite",
+        val unfavorite: String = "Remove from favorites",
+        val addToQueue: String = "Add to queue",
+        val playNext: String = "Play next",
+        val removeFromQueue: String = "Remove from queue",
+        val moveUp: String = "Move up",
+        val moveDown: String = "Move down",
+        val clearRecent: String = "Clear recent history",
+        val clearRecentSummary: String = "Remove every item from the recently played list",
+        val removeRecent: String = "Remove from recent",
+        val queueEmpty: String = "Your queue is empty",
+        val queueEmptySub: String = "Play media or use the row menu to add items.",
+        val resumeSession: String = "Resume last session",
+        val resumeSessionSummary: String = "%d queued items",
+        val heroTagline: String = "All your media, one focused player.",
+        val heroSubtitle: String = "HTTP · HTTPS · HLS · Device media",
+        val all: String = "All",
+        val sortAndView: String = "Sort and view",
+        val sortTitle: String = "Title",
+        val sortArtist: String = "Artist",
+        val sortDuration: String = "Duration",
+        val sortAdded: String = "Recently added",
+        val viewList: String = "List",
+        val viewGrid: String = "Grid",
+        val searchLibrary: String = "Search device media",
+        val noResults: String = "No matching media",
+        val appearance: String = "Appearance",
+        val playback: String = "Playback",
+        val about: String = "About",
+        val pureBlack: String = "Pure black theme",
+        val pureBlackSummary: String = "Use true black surfaces in dark mode",
+        val systemFont: String = "System font",
+        val systemFontSummary: String = "Use the system typeface instead of Google Sans Flex",
+        val sleepTimer: String = "Sleep timer",
+        val sleepTimerOff: String = "Off",
+        val sleepTimerSummary: String = "Pause playback automatically",
+        val sleepTimerMinutes: String = "%d min",
+        val sleepTimerEnds: String = "Pauses in %s",
+        val volume: String = "Volume",
+        val videoScale: String = "Video scale",
+        val scaleFit: String = "Fit",
+        val scaleFill: String = "Fill",
+        val scaleZoom: String = "Zoom",
+        val scaleStretch: String = "Stretch",
+        val fullscreen: String = "Fullscreen",
+        val exitFullscreen: String = "Exit fullscreen",
+        val live: String = "LIVE",
+        val shareErrorTitle: String = "Unable to share media",
+        val shareErrorHls: String = "HLS/M3U8 streams are segmented and cannot be shared as one media file.",
+        val shareErrorUnknown: String = "Unable to prepare this media file for sharing.",
+        val preparing: String = "Preparing media file",
+        val aboutDescription: String = "A polished, privacy-first Android audio and video player built with Media3 and Material Design 3 Expressive.",
+        val versionLabel: String = "Version",
+        val privacyNote: String = "No ads, no analytics, no cloud backend.",
+        val back10: String = "Back 10 seconds",
+        val forward10: String = "Forward 10 seconds",
+        val play: String = "Play",
+        val pause: String = "Pause",
+        val shuffle: String = "Shuffle",
+        val repeat: String = "Repeat",
+        val previous: String = "Previous",
+        val next: String = "Next"
     )
 
-    private val en = Copy(
-        home = "Home", library = "Library", settings = "Settings", nowPlaying = "Now playing",
-        addStream = "Add network media", streamHint = "HTTP, HTTPS, or HLS (.m3u8) URL",
-        title = "Title", artist = "Artist / channel", artwork = "Artwork image URL (optional)",
-        mediaType = "Media type", playNow = "Play now", cancel = "Cancel",
-        recent = "Recently played", forYou = "Random picks for you", randomMediaHint = "Tap any card to play",
-        favorites = "Favorites", deviceMedia = "On this device", scanDevice = "Scan device media",
-        scanning = "Scanning…", emptyLibrary = "No device media found",
-        noRecent = "Played media will appear here.", noFavorites = "Tap a heart to add media here.",
-        theme = "App theme", accent = "Color source", language = "Language",
-        keepScreenOn = "Keep screen on while playing", autoplay = "Autoplay", system = "System",
-        light = "Light", dark = "Dark", artworkColor = "Dynamic artwork color", violet = "Violet",
-        ocean = "Ocean", sunset = "Sunset", forest = "Forest", queue = "Queue", clearQueue = "Clear queue",
-        speed = "Playback speed", permissionNeeded = "Media permission is required to scan device media.",
-        playerReady = "Ready to play", unableToPlay = "Unable to play this media", audio = "Audio",
-        video = "Video", automatic = "Automatic",
-        dynamicNote = "This extracts a real dominant color from embedded art, video frames, or the supplied artwork URL.",
-        welcomeEyebrow = "YOUR SOUND SPACE", welcomeTitle = "Every frame,\ndeserves a soundtrack.",
-        welcomeBody = "Play device media, HTTP audio and video, and HLS live streams—then let the interface bloom from what you are watching.",
-        welcomeStart = "Begin listening", welcomeFeatureOne = "Seamless streaming", welcomeFeatureTwo = "Color, made personal"
-    )
+    private val en = Copy()
 
     private val copy = when (locale) {
         AppLanguage.ENGLISH -> en
@@ -319,4 +403,74 @@ class AppText(locale: AppLanguage) {
     val welcomeStart get() = copy.welcomeStart
     val welcomeFeatureOne get() = copy.welcomeFeatureOne
     val welcomeFeatureTwo get() = copy.welcomeFeatureTwo
+    val addMedia get() = copy.addMedia
+    val done get() = copy.done
+    val close get() = copy.close
+    val more get() = copy.more
+    val back get() = copy.back
+    val share get() = copy.share
+    val favorite get() = copy.favorite
+    val unfavorite get() = copy.unfavorite
+    val addToQueue get() = copy.addToQueue
+    val playNext get() = copy.playNext
+    val removeFromQueue get() = copy.removeFromQueue
+    val moveUp get() = copy.moveUp
+    val moveDown get() = copy.moveDown
+    val clearRecent get() = copy.clearRecent
+    val clearRecentSummary get() = copy.clearRecentSummary
+    val removeRecent get() = copy.removeRecent
+    val queueEmpty get() = copy.queueEmpty
+    val queueEmptySub get() = copy.queueEmptySub
+    val resumeSession get() = copy.resumeSession
+    val heroTagline get() = copy.heroTagline
+    val heroSubtitle get() = copy.heroSubtitle
+    val all get() = copy.all
+    val sortAndView get() = copy.sortAndView
+    val sortTitle get() = copy.sortTitle
+    val sortArtist get() = copy.sortArtist
+    val sortDuration get() = copy.sortDuration
+    val sortAdded get() = copy.sortAdded
+    val viewList get() = copy.viewList
+    val viewGrid get() = copy.viewGrid
+    val searchLibrary get() = copy.searchLibrary
+    val noResults get() = copy.noResults
+    val appearance get() = copy.appearance
+    val playback get() = copy.playback
+    val about get() = copy.about
+    val pureBlack get() = copy.pureBlack
+    val pureBlackSummary get() = copy.pureBlackSummary
+    val systemFont get() = copy.systemFont
+    val systemFontSummary get() = copy.systemFontSummary
+    val sleepTimer get() = copy.sleepTimer
+    val sleepTimerOff get() = copy.sleepTimerOff
+    val sleepTimerSummary get() = copy.sleepTimerSummary
+    val sleepTimerEnds get() = copy.sleepTimerEnds
+    val volume get() = copy.volume
+    val videoScale get() = copy.videoScale
+    val scaleFit get() = copy.scaleFit
+    val scaleFill get() = copy.scaleFill
+    val scaleZoom get() = copy.scaleZoom
+    val scaleStretch get() = copy.scaleStretch
+    val fullscreen get() = copy.fullscreen
+    val exitFullscreen get() = copy.exitFullscreen
+    val live get() = copy.live
+    val shareErrorTitle get() = copy.shareErrorTitle
+    val shareErrorHls get() = copy.shareErrorHls
+    val shareErrorUnknown get() = copy.shareErrorUnknown
+    val preparing get() = copy.preparing
+    val aboutDescription get() = copy.aboutDescription
+    val versionLabel get() = copy.versionLabel
+    val privacyNote get() = copy.privacyNote
+    val back10 get() = copy.back10
+    val forward10 get() = copy.forward10
+    val play get() = copy.play
+    val pause get() = copy.pause
+    val shuffle get() = copy.shuffle
+    val repeat get() = copy.repeat
+    val previous get() = copy.previous
+    val next get() = copy.next
+
+    fun resumeSummary(count: Int): String = copy.resumeSessionSummary.replace("%d", count.toString())
+    fun sleepTimerLabel(minutes: Int?): String = if (minutes == null) copy.sleepTimerOff else copy.sleepTimerMinutes.replace("%d", minutes.toString())
+    fun sleepTimerEndsIn(remaining: String): String = copy.sleepTimerEnds.replace("%s", remaining)
 }

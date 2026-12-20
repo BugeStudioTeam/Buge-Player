@@ -9,6 +9,7 @@ import java.util.UUID
 enum class MediaKind { AUDIO, VIDEO, AUTO }
 enum class AppTheme { SYSTEM, LIGHT, DARK }
 enum class AccentMode { SYSTEM, ARTWORK, VIOLET, OCEAN, SUNSET, FOREST }
+enum class VideoScale { FIT, FILL, ZOOM }
 enum class AppLanguage(val localeTag: String, val displayName: String) {
     ENGLISH("en", "English - en"),
     FRENCH("fr", "Français - fr"),
@@ -75,6 +76,7 @@ data class PlayerSnapshot(
     val durationMs: Long = 0L,
     val bufferedMs: Long = 0L,
     val speed: Float = 1f,
+    val volume: Float = 1f,
     val repeatMode: Int = 0,
     val shuffleEnabled: Boolean = false,
     val error: String? = null
@@ -85,7 +87,9 @@ data class UserSettings(
     val accent: AccentMode = AccentMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ENGLISH,
     val keepScreenOn: Boolean = false,
-    val autoplay: Boolean = true
+    val autoplay: Boolean = true,
+    val pureBlack: Boolean = false,
+    val useSystemFont: Boolean = false
 )
 
 val DemoStream = BugeMedia(

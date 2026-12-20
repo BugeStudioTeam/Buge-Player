@@ -14,10 +14,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,15 +34,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
@@ -55,11 +64,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -75,16 +85,13 @@ import androidx.media3.ui.PlayerView
 import com.buge.player.data.BugeMedia
 import com.buge.player.data.MediaKind
 import com.buge.player.data.PlayerSnapshot
+import com.buge.player.data.VideoScale
 import com.buge.player.media.ExternalMediaIntent
 import com.buge.player.ui.BugeViewModel
+import com.buge.player.ui.theme.BugeMotion
 import com.buge.player.ui.theme.BugeTheme
 import kotlin.math.max
 
-/**
- * Transparent, task-isolated entry point for Android ACTION_VIEW media intents.
- * It intentionally does not route through MainActivity, so Files and other source apps
- * remain visually beneath this focused player window.
- */
 class ExternalPlayerActivity : ComponentActivity() {
     private val viewModel: BugeViewModel by viewModels()
     private var externalMedia by mutableStateOf<BugeMedia?>(null)
@@ -95,14 +102,11 @@ class ExternalPlayerActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.setDimAmount(0f)
         enableEdgeToEdge()
-
-        // Fuck: handle intent properly, if no media then bail out
         if (!handleExternalIntent(intent)) {
             finish()
             return
         }
         hasHandledIntent = true
-
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val player by viewModel.player.collectAsStateWithLifecycle()
@@ -165,12 +169,12 @@ private fun ExternalPlayerWindow(
     onSeek: (Long) -> Unit,
     onSeekBy: (Long) -> Unit
 ) {
-    val activity = LocalContext.current as? Activity
     val isVideo = media.kind == MediaKind.VIDEO || media.uri.lowercase().let {
         it.endsWith(".mp4") || it.endsWith(".mkv") || it.endsWith(".webm") || it.endsWith(".m3u8")
     }
     val activeSnapshot = if (snapshot.current?.uri == media.uri) snapshot else PlayerSnapshot(current = media)
     var fullscreen by rememberSaveable(media.id) { mutableStateOf(false) }
+    var scale by rememberSaveable(media.id) { mutableStateOf(VideoScale.FIT) }
 
     BackHandler {
         if (fullscreen) fullscreen = false else onDismiss()
@@ -181,77 +185,165 @@ private fun ExternalPlayerWindow(
             player = player,
             snapshot = activeSnapshot,
             title = media.title,
+            scale = scale,
+            onCycleScale = { scale = scale.next() },
             onTogglePlay = onTogglePlay,
             onSeek = onSeek,
+            onSeekBy = onSeekBy,
             onExit = { fullscreen = false }
         )
         return
     }
 
     Box(
-        modifier = Modifier.fillMaxSize().background(ComposeColor.Transparent).clickable(onClick = onDismiss),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = .32f))
+            .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(.94f).widthIn(max = 720.dp).clickable(onClick = {}),
             shape = MaterialTheme.shapes.extraLarge,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
         ) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.opened_media), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text(media.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Surface(shape = RoundedCornerShape(14.dp), color = ComposeColor.Transparent) {
+                        Box(
+                            Modifier
+                                .size(42.dp)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.tertiary
+                                        )
+                                    ),
+                                    RoundedCornerShape(14.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Outlined.GraphicEq,
+                                null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.fillMaxSize(.58f)
+                            )
+                        }
                     }
-                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close_player)) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.opened_media),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            media.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, stringResource(R.string.close_player))
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 if (isVideo && player != null) {
-                    ExternalVideoSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    ExternalVideoSurface(player, scale, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                 } else if (isVideo) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                        shape = MaterialTheme.shapes.large,
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.inverseSurface
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.VideoLibrary, null, modifier = Modifier.size(58.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                            Icon(
+                                Icons.Outlined.VideoLibrary,
+                                null,
+                                modifier = Modifier.size(58.dp),
+                                tint = MaterialTheme.colorScheme.inverseOnSurface
+                            )
                         }
                     }
                 } else {
                     Surface(
-                        modifier = Modifier.size(176.dp),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).widthIn(max = 280.dp),
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.MusicNote, null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Icon(
+                                Icons.Outlined.MusicNote,
+                                null,
+                                modifier = Modifier.size(72.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                Text(media.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    media.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(8.dp))
                 ExternalProgress(activeSnapshot, onSeek)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(externalFormatTime(activeSnapshot.positionMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (activeSnapshot.durationMs > 0) externalFormatTime(activeSnapshot.durationMs) else stringResource(R.string.live), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        externalFormatTime(activeSnapshot.positionMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        if (activeSnapshot.durationMs > 0) externalFormatTime(activeSnapshot.durationMs) else stringResource(R.string.live),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onSeekBy(-10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Replay10, stringResource(R.string.back_10_seconds)) }
-                    FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(68.dp)) {
-                        Icon(if (activeSnapshot.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (activeSnapshot.isPlaying) stringResource(R.string.pause) else stringResource(R.string.play), modifier = Modifier.size(36.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { onSeekBy(-10_000) }, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Outlined.Replay10, stringResource(R.string.back_10_seconds))
                     }
-                    IconButton(onClick = { onSeekBy(10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Forward10, stringResource(R.string.forward_10_seconds)) }
+                    FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(68.dp)) {
+                        Icon(
+                            if (activeSnapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            if (activeSnapshot.isPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                    IconButton(onClick = { onSeekBy(10_000) }, modifier = Modifier.size(52.dp)) {
+                        Icon(Icons.Outlined.Forward10, stringResource(R.string.forward_10_seconds))
+                    }
                 }
                 if (isVideo && player != null) {
                     Spacer(Modifier.height(8.dp))
-                    FilledTonalButton(onClick = { fullscreen = true }) {
-                        Icon(Icons.Filled.Fullscreen, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.fullscreen))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssistChip(
+                            onClick = { scale = scale.next() },
+                            label = { Text(scaleLabel(scale)) },
+                            leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) }
+                        )
+                        FilledTonalButton(onClick = { fullscreen = true }) {
+                            Icon(Icons.Outlined.Fullscreen, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.fullscreen))
+                        }
                     }
                 }
             }
@@ -260,19 +352,40 @@ private fun ExternalPlayerWindow(
 }
 
 @Composable
-private fun ExternalVideoSurface(player: Player, modifier: Modifier) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = ComposeColor.Black) {
+private fun ExternalVideoSurface(player: Player, scale: VideoScale, modifier: Modifier, cornerRadius: Int = 20) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(cornerRadius.dp), color = ComposeColor.Black) {
         AndroidView(
             factory = { context ->
                 PlayerView(context).apply {
                     useController = false
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = resizeMode(scale)
                     this.player = player
                 }
             },
-            update = { it.player = player }
+            update = { view ->
+                view.player = player
+                view.resizeMode = resizeMode(scale)
+            }
         )
     }
+}
+
+private fun resizeMode(scale: VideoScale): Int = when (scale) {
+    VideoScale.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    VideoScale.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+    VideoScale.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+}
+
+private fun VideoScale.next(): VideoScale = when (this) {
+    VideoScale.FIT -> VideoScale.FILL
+    VideoScale.FILL -> VideoScale.ZOOM
+    VideoScale.ZOOM -> VideoScale.FIT
+}
+
+private fun scaleLabel(scale: VideoScale): String = when (scale) {
+    VideoScale.FIT -> "Fit"
+    VideoScale.FILL -> "Fill"
+    VideoScale.ZOOM -> "Zoom"
 }
 
 @Composable
@@ -290,27 +403,33 @@ private fun ExternalFullscreenPlayer(
     player: Player,
     snapshot: PlayerSnapshot,
     title: String,
+    scale: VideoScale,
+    onCycleScale: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
     onExit: () -> Unit
 ) {
     val activity = LocalContext.current as? Activity
     var controlsVisible by rememberSaveable { mutableStateOf(true) }
     var controlsTick by rememberSaveable { mutableStateOf(0) }
-    val reveal = {
+    val reveal: () -> Unit = {
         controlsVisible = true
         controlsTick += 1
     }
 
+    BackHandler(onBack = onExit)
     DisposableEffect(activity) {
         if (activity != null) {
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            WindowCompat.getInsetsController(activity.window, activity.window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
             if (activity != null) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -322,36 +441,90 @@ private fun ExternalFullscreenPlayer(
     }
 
     Box(
-        Modifier.fillMaxSize().background(ComposeColor.Black).clickable {
-            if (controlsVisible) controlsVisible = false else reveal()
-        }
+        Modifier
+            .fillMaxSize()
+            .background(ComposeColor.Black)
+            .clickable { if (controlsVisible) controlsVisible = false else reveal() }
     ) {
-        ExternalVideoSurface(player, Modifier.fillMaxSize())
-        AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
+        ExternalVideoSurface(player, scale, Modifier.fillMaxSize(), cornerRadius = 0)
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(animationSpec = tween(BugeMotion.Short4)) +
+                scaleIn(initialScale = .96f, animationSpec = tween(BugeMotion.Medium2)),
+            exit = fadeOut(animationSpec = tween(BugeMotion.Short4))
+        ) {
             Box(Modifier.fillMaxSize()) {
                 Surface(
                     modifier = Modifier.align(Alignment.TopCenter).padding(24.dp).fillMaxWidth(),
                     color = ComposeColor.Black.copy(alpha = .62f),
                     shape = MaterialTheme.shapes.large
                 ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, modifier = Modifier.weight(1f), color = ComposeColor.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = onExit) { Icon(Icons.Filled.Close, stringResource(R.string.exit_fullscreen), tint = ComposeColor.White) }
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            title,
+                            modifier = Modifier.weight(1f),
+                            color = ComposeColor.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.Filled.Close, stringResource(R.string.exit_fullscreen), tint = ComposeColor.White)
+                        }
                     }
                 }
-                FilledIconButton(onClick = { onTogglePlay(); reveal() }, modifier = Modifier.align(Alignment.Center).size(76.dp)) {
-                    Icon(if (snapshot.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, modifier = Modifier.size(40.dp))
+                FilledIconButton(
+                    onClick = { onTogglePlay(); reveal() },
+                    modifier = Modifier.align(Alignment.Center).size(76.dp)
+                ) {
+                    Icon(
+                        if (snapshot.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        null,
+                        modifier = Modifier.size(40.dp)
+                    )
                 }
                 Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 42.dp, end = 42.dp, bottom = 42.dp).fillMaxWidth(),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = 24.dp).fillMaxWidth(),
                     color = ComposeColor.Black.copy(alpha = .68f),
-                    shape = MaterialTheme.shapes.large
+                    shape = MaterialTheme.shapes.extraLarge
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         ExternalProgress(snapshot) { onSeek(it); reveal() }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(externalFormatTime(snapshot.positionMs), color = ComposeColor.White, style = MaterialTheme.typography.labelMedium)
-                            Text(if (snapshot.durationMs > 0) externalFormatTime(snapshot.durationMs) else stringResource(R.string.live), color = ComposeColor.White, style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                if (snapshot.durationMs > 0) externalFormatTime(snapshot.durationMs) else stringResource(R.string.live),
+                                color = ComposeColor.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { onSeekBy(-10_000); reveal() }) {
+                                Icon(Icons.Outlined.Replay10, stringResource(R.string.back_10_seconds), tint = ComposeColor.White)
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = ComposeColor.White.copy(alpha = .16f),
+                                modifier = Modifier.clip(CircleShape).clickable { onCycleScale(); reveal() }
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Tune, null, tint = ComposeColor.White, modifier = Modifier.size(18.dp))
+                                    Text(scaleLabel(scale), color = ComposeColor.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            IconButton(onClick = { onSeekBy(10_000); reveal() }) {
+                                Icon(Icons.Outlined.Forward10, stringResource(R.string.forward_10_seconds), tint = ComposeColor.White)
+                            }
                         }
                     }
                 }

@@ -14,7 +14,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Shares the media object itself, never a text-only URL. */
 object MediaFileSharer {
     private const val MAX_DOWNLOAD_BYTES = 512L * 1024L * 1024L
 

@@ -52,9 +52,17 @@ class MainActivity : ComponentActivity() {
                     onSpeed = viewModel::setSpeed,
                     onShuffle = viewModel::toggleShuffle,
                     onRepeat = viewModel::cycleRepeat,
+                    onVolume = viewModel::setVolume,
+                    onSleepTimer = viewModel::setSleepTimer,
                     onFavorite = viewModel::toggleFavorite,
                     onAddQueue = viewModel::addToQueue,
+                    onPlayNext = viewModel::playNext,
+                    onRemoveFromQueue = viewModel::removeFromQueue,
+                    onMoveInQueue = viewModel::moveInQueue,
                     onClearQueue = viewModel::clearQueue,
+                    onResumeSession = viewModel::resumeSession,
+                    onRemoveRecent = viewModel::removeRecent,
+                    onClearRecent = viewModel::clearRecent,
                     onSaveSettings = viewModel::saveSettings,
                     onCompleteOnboarding = viewModel::completeOnboarding,
                     onScanLibrary = ::requestMediaPermission,
@@ -72,16 +80,15 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeExternalMediaIntent(intent: Intent?) {
         val media = ExternalMediaIntent.toBugeMedia(this, intent) ?: return
-        // Fuck: handle both network streams AND local files
-        // If it's a network stream, open in external player mode.
-        // For local files, also open in external player mode to keep the same UX.
         viewModel.openExternalMedia(media)
     }
 
     private fun requestMediaPermission() {
         val permissions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
-        } else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
         if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
             viewModel.scanLibrary()
         } else {

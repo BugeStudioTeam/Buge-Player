@@ -18,6 +18,8 @@ class PlayerRepository(private val context: Context) {
         val language = stringPreferencesKey("language")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
         val autoplay = booleanPreferencesKey("autoplay")
+        val pureBlack = booleanPreferencesKey("pure_black")
+        val useSystemFont = booleanPreferencesKey("use_system_font")
         val favorites = stringPreferencesKey("favorites")
         val recent = stringPreferencesKey("recent")
         val queue = stringPreferencesKey("queue")
@@ -30,7 +32,9 @@ class PlayerRepository(private val context: Context) {
             accent = enumOrDefault(preferences[Keys.accent], AccentMode.SYSTEM),
             language = enumOrDefault(preferences[Keys.language], AppLanguage.ENGLISH),
             keepScreenOn = preferences[Keys.keepScreenOn] ?: false,
-            autoplay = preferences[Keys.autoplay] ?: true
+            autoplay = preferences[Keys.autoplay] ?: true,
+            pureBlack = preferences[Keys.pureBlack] ?: false,
+            useSystemFont = preferences[Keys.useSystemFont] ?: false
         )
     }
 
@@ -45,6 +49,8 @@ class PlayerRepository(private val context: Context) {
         it[Keys.language] = settings.language.name
         it[Keys.keepScreenOn] = settings.keepScreenOn
         it[Keys.autoplay] = settings.autoplay
+        it[Keys.pureBlack] = settings.pureBlack
+        it[Keys.useSystemFont] = settings.useSystemFont
     }
 
     suspend fun toggleFavorite(media: BugeMedia) = context.bugeDataStore.edit { prefs ->
@@ -56,6 +62,12 @@ class PlayerRepository(private val context: Context) {
         val updated = (listOf(media) + decode(prefs[Keys.recent]).filterNot { it.uri == media.uri }).take(30)
         prefs[Keys.recent] = encode(updated)
     }
+
+    suspend fun removeRecent(media: BugeMedia) = context.bugeDataStore.edit { prefs ->
+        prefs[Keys.recent] = encode(decode(prefs[Keys.recent]).filterNot { it.uri == media.uri })
+    }
+
+    suspend fun clearRecent() = context.bugeDataStore.edit { it[Keys.recent] = "" }
 
     suspend fun saveQueue(items: List<BugeMedia>) = context.bugeDataStore.edit { it[Keys.queue] = encode(items) }
     suspend fun completeOnboarding() = context.bugeDataStore.edit { it[Keys.onboardingCompleted] = true }

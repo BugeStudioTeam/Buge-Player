@@ -2,10 +2,9 @@ package com.buge.player.media
 
 import android.content.ComponentName
 import android.content.Context
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.buge.player.data.BugeMedia
@@ -77,20 +76,50 @@ class PlaybackConnection(context: Context) {
         refresh()
     }
 
+    fun insertNext(media: BugeMedia) = withPlayer { player ->
+        catalog[media.id] = media
+        val count = player.mediaItemCount
+        val index = if (count == 0) 0 else (player.currentMediaItemIndex + 1).coerceIn(0, count)
+        player.addMediaItem(index, media.toMediaItem())
+        refresh()
+    }
+
+    fun removeMedia(mediaId: String) = withPlayer { player ->
+        val count = player.mediaItemCount
+        for (index in 0 until count) {
+            if (player.getMediaItemAt(index).mediaId == mediaId) {
+                player.removeMediaItem(index)
+                refresh()
+                return@withPlayer
+            }
+        }
+    }
+
+    fun moveItem(from: Int, to: Int) = withPlayer { player ->
+        if (from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount && from != to) {
+            player.moveMediaItem(from, to)
+            refresh()
+        }
+    }
+
     fun togglePlay() = withPlayer { if (it.isPlaying) it.pause() else it.play() }
+    fun pause() = withPlayer { it.pause() }
+    fun play() = withPlayer { it.play() }
     fun seekTo(positionMs: Long) = withPlayer { it.seekTo(positionMs.coerceAtLeast(0)) }
     fun seekBy(deltaMs: Long) = withPlayer { it.seekTo((it.currentPosition + deltaMs).coerceAtLeast(0)) }
     fun next() = withPlayer { it.seekToNextMediaItem() }
     fun previous() = withPlayer { it.seekToPreviousMediaItem() }
-    fun setSpeed(speed: Float) = withPlayer { it.playbackParameters = PlaybackParameters(speed) }
+    fun setSpeed(speed: Float) = withPlayer { it.playbackParameters = PlaybackParameters(speed); refresh() }
+    fun setVolume(volume: Float) = withPlayer { it.volume = volume.coerceIn(0f, 1f); refresh() }
     fun setAutoplay(enabled: Boolean) { autoplayEnabled = enabled }
-    fun toggleShuffle() = withPlayer { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    fun toggleShuffle() = withPlayer { it.shuffleModeEnabled = !it.shuffleModeEnabled; refresh() }
     fun cycleRepeat() = withPlayer {
         it.repeatMode = when (it.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        refresh()
     }
     fun clear() = withPlayer { it.clearMediaItems(); refresh() }
 
@@ -140,10 +169,13 @@ class PlaybackConnection(context: Context) {
     private fun refresh(error: String? = null) {
         val p = controller ?: return
         val current = catalog[p.currentMediaItem?.mediaId] ?: p.currentMediaItem?.let {
-            BugeMedia(id = it.mediaId, uri = it.localConfiguration?.uri?.toString().orEmpty(),
+            BugeMedia(
+                id = it.mediaId,
+                uri = it.localConfiguration?.uri?.toString().orEmpty(),
                 title = it.mediaMetadata.title?.toString() ?: "Unknown media",
                 artist = it.mediaMetadata.artist?.toString() ?: "Buge Player",
-                artworkUri = it.mediaMetadata.artworkUri?.toString())
+                artworkUri = it.mediaMetadata.artworkUri?.toString()
+            )
         }
         _snapshot.value = PlayerSnapshot(
             current = current,
@@ -153,6 +185,7 @@ class PlaybackConnection(context: Context) {
             durationMs = p.duration.takeIf { it > 0 } ?: current?.durationMs ?: 0,
             bufferedMs = p.bufferedPosition.coerceAtLeast(0),
             speed = p.playbackParameters.speed,
+            volume = p.volume,
             repeatMode = p.repeatMode,
             shuffleEnabled = p.shuffleModeEnabled,
             error = error
